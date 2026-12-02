@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { formatUnits, isAddress, type Address } from 'viem';
-import { useWriteContract } from 'wagmi';
+import { useChainSend } from '@/app/hooks';
 import { arc, fmtUsdc, parseUsdc, shortAddr, USDC_DECIMALS } from '@/app/chain';
 import type { WalletCtx } from '@/app/ctx';
 import { CopyButton, EmptyState, Field, Panel, TxButton } from '@/app/parts';
@@ -9,7 +9,7 @@ import { agentPayWalletAbi } from '@/contracts/agentPayWallet';
 export function Rules({ ctx }: { ctx: WalletCtx }) {
   const { wallet, state, role, refresh } = ctx;
   const owner = role === 'owner';
-  const { writeContractAsync } = useWriteContract();
+  const { call: writeContractAsync } = useChainSend();
 
   const [perTx, setPerTx] = useState(() => formatUnits(state.perTxLimit, USDC_DECIMALS));
   const [daily, setDaily] = useState(() => formatUnits(state.dailyLimit, USDC_DECIMALS));

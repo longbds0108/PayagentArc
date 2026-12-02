@@ -1,8 +1,21 @@
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useRef, useState } from 'react';
-import { BaseError, ContractFunctionRevertedError, erc20Abi, type Address, type Hash, type TransactionReceipt } from 'viem';
-import { useAccount, usePublicClient, useReadContract, useReadContracts } from 'wagmi';
-import { arc, USDC_ADDRESS } from '@/app/chain';
+import {
+  BaseError,
+  ContractFunctionRevertedError,
+  encodeFunctionData,
+  erc20Abi,
+  type Abi,
+  type Address,
+  type ContractFunctionArgs,
+  type ContractFunctionName,
+  type EncodeFunctionDataParameters,
+  type Hash,
+  type Hex,
+  type TransactionReceipt,
+} from 'viem';
+import { useAccount, usePublicClient, useReadContract, useReadContracts, useSendTransaction } from 'wagmi';
+import { arc, ARC_RPC_URL, USDC_ADDRESS } from '@/app/chain';
 import { agentPayWalletAbi } from '@/contracts/agentPayWallet';
 
 /* ---------- reading ---------- */
@@ -149,6 +162,8 @@ export interface TxState {
   phase: TxPhase;
   hash?: Hash;
   message?: string;
+  /** Raw error text from the wallet or node, shown under the message to help find the cause. */
+  detail?: string;
 }
 
 const REVERT_TEXT: Record<string, string> = {
@@ -166,30 +181,89 @@ const REVERT_TEXT: Record<string, string> = {
   OwnableUnauthorizedAccount: 'Only the wallet owner can do this.',
 };
 
+export interface TxFailure {
+  message: string;
+  detail: string;
+}
+
 /** Returns null for a user-cancelled signature, which is not an error. */
-export function parseTxError(e: unknown): string | null {
+export function describeTxError(e: unknown): TxFailure | null {
+  const detail = e instanceof BaseError ? [e.name, e.shortMessage, e.details].filter(Boolean).join(' | ').slice(0, 400) : e instanceof Error ? e.message.slice(0, 400) : '';
   if (e instanceof BaseError) {
     if (e.walk((x) => (x as { name?: string }).name === 'UserRejectedRequestError')) return null;
-    // -32002: the wallet already has a popup open and waiting for an answer.
     if (e.walk((x) => (x as { name?: string; code?: number }).name === 'ResourceUnavailableRpcError' || (x as { code?: number }).code === -32002)) {
-      return 'Your wallet already has a request waiting, possibly hidden. Open the wallet extension, approve or reject every pending request, reload this page, then try again.';
+      return {
+        message:
+          'Your wallet reported "resource not available". Either it has a request waiting (check the wallet extension and clear pending requests) or the network RPC saved in your wallet for Arc Testnet is not responding. In your wallet, set the Arc Testnet RPC URL to ' +
+          ARC_RPC_URL +
+          ', reload, and try again.',
+        detail,
+      };
     }
     if (e.walk((x) => (x as { name?: string }).name === 'SwitchChainError' || (x as { name?: string }).name === 'ChainNotConfiguredError')) {
-      return 'Could not switch your wallet to Arc Testnet. Add the network in your wallet, then try again.';
+      return { message: 'Could not switch your wallet to Arc Testnet. Add the network in your wallet, then try again.', detail };
     }
     const revert = e.walk((x) => x instanceof ContractFunctionRevertedError);
     if (revert instanceof ContractFunctionRevertedError && revert.data?.errorName) {
-      return REVERT_TEXT[revert.data.errorName] ?? `The contract refused this (${revert.data.errorName}).`;
+      return { message: REVERT_TEXT[revert.data.errorName] ?? `The contract refused this (${revert.data.errorName}).`, detail };
     }
     const msg = e.shortMessage.toLowerCase();
     if (msg.includes('insufficient funds') || msg.includes('exceeds the balance')) {
-      return 'Not enough USDC to pay the network fee. Get test USDC from the faucet.';
+      return { message: 'Not enough USDC to pay the network fee. Get test USDC from the faucet.', detail };
     }
-    return e.shortMessage;
+    return { message: e.shortMessage, detail };
   }
   const m = e instanceof Error ? e.message : '';
   if (m.toLowerCase().includes('user rejected')) return null;
-  return m ? `Something went wrong: ${m.slice(0, 160)}` : 'Something went wrong. Please try again.';
+  return { message: m ? `Something went wrong: ${m.slice(0, 160)}` : 'Something went wrong. Please try again.', detail };
+}
+
+/** Message only. Returns null for a user-cancelled signature. */
+export function parseTxError(e: unknown): string | null {
+  return describeTxError(e)?.message ?? null;
+}
+
+/**
+ * Sends transactions with gas and fees worked out here, through the app's own Arc RPC, instead of
+ * leaving that to the wallet. Wallets that use a slow or different RPC for Arc often fail while estimating.
+ */
+export function useChainSend() {
+  const { address } = useAccount();
+  const client = usePublicClient({ chainId: arc.id });
+  const { sendTransactionAsync } = useSendTransaction();
+
+  const send = useCallback(
+    async (to: Address | undefined, data: Hex): Promise<Hash> => {
+      if (!client || !address) throw new Error('Connect your wallet first.');
+      const gas = await client.estimateGas({ account: address, to, data });
+      const fees = await client.estimateFeesPerGas();
+      return sendTransactionAsync({
+        to,
+        data,
+        gas: (gas * 13n) / 10n,
+        maxFeePerGas: fees.maxFeePerGas,
+        maxPriorityFeePerGas: fees.maxPriorityFeePerGas,
+        chainId: arc.id,
+      });
+    },
+    [address, client, sendTransactionAsync],
+  );
+
+  const call = useCallback(
+    <const abi extends Abi, fn extends ContractFunctionName<abi, 'nonpayable' | 'payable'>>(p: {
+      address: Address;
+      abi: abi;
+      functionName: fn;
+      args?: ContractFunctionArgs<abi, 'nonpayable' | 'payable', fn>;
+      chainId?: number;
+    }): Promise<Hash> => {
+      const data = encodeFunctionData({ abi: p.abi, functionName: p.functionName, args: p.args } as unknown as EncodeFunctionDataParameters);
+      return send(p.address, data);
+    },
+    [send],
+  );
+
+  return { send, call };
 }
 
 /** Runs one wallet transaction: switch network, sign, wait for the receipt. */
@@ -220,8 +294,9 @@ export function useTx() {
         setState({ phase: 'success', hash });
         return receipt;
       } catch (e) {
-        const message = parseTxError(e);
-        setState(message === null ? { phase: 'idle' } : { phase: 'error', message });
+        const failure = describeTxError(e);
+        if (failure) console.error('[agentpay] transaction failed:', failure.detail);
+        setState(failure === null ? { phase: 'idle' } : { phase: 'error', message: failure.message, detail: failure.detail });
         return null;
       } finally {
         running.current = false;

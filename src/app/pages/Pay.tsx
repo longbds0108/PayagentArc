@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { isAddress, parseEventLogs, type Address, type TransactionReceipt } from 'viem';
-import { useWriteContract } from 'wagmi';
+import { useChainSend } from '@/app/hooks';
 import { arc, fmtUsdc, parseUsdc, reasonText, Reason, statusInfo } from '@/app/chain';
 import type { WalletCtx } from '@/app/ctx';
 import { CopyButton, Field, Panel, TxButton } from '@/app/parts';
@@ -32,7 +32,7 @@ function predict(ctx: WalletCtx, to: Address, amount: bigint): Prediction {
 
 export function Pay({ ctx }: { ctx: WalletCtx }) {
   const { wallet, state, role, refresh } = ctx;
-  const { writeContractAsync } = useWriteContract();
+  const { call: writeContractAsync } = useChainSend();
   const [to, setTo] = useState('');
   const [amount, setAmount] = useState('');
   const [result, setResult] = useState<{ id: bigint; status: number; reason: number; amount: bigint } | null>(null);

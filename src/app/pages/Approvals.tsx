@@ -1,6 +1,6 @@
 import { Check, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { useWriteContract } from 'wagmi';
+import { useChainSend } from '@/app/hooks';
 import { arc, fmtUsdc, reasonText, shortAddr, Status } from '@/app/chain';
 import type { WalletCtx } from '@/app/ctx';
 import type { Req } from '@/app/hooks';
@@ -27,7 +27,7 @@ function timeLeft(expiresAt: bigint, now: number): string {
 
 function RequestCard({ r, ctx, now }: { r: Req; ctx: WalletCtx; now: number }) {
   const { wallet, state, refresh } = ctx;
-  const { writeContractAsync } = useWriteContract();
+  const { call: writeContractAsync } = useChainSend();
   const recipientOk = state.recipients.some((a) => a.toLowerCase() === r.to.toLowerCase());
   const enough = state.balance >= r.amount;
   const blocker = state.frozen

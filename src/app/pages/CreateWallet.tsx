@@ -1,8 +1,9 @@
 import { ArrowLeft } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { isAddress, type Address } from 'viem';
-import { erc20Abi } from 'viem';
-import { useAccount, useDeployContract, useReadContract } from 'wagmi';
+import { encodeDeployData, erc20Abi, type Hex } from 'viem';
+import { useAccount, useReadContract } from 'wagmi';
+import { useChainSend } from '@/app/hooks';
 import { arc, FAUCET_URL, fmtUsdc, parseUsdc, shortAddr, USDC_ADDRESS } from '@/app/chain';
 import { AppLink, Field, Panel, TxButton } from '@/app/parts';
 import { rememberWallet } from '@/app/storage';
@@ -11,7 +12,7 @@ import { navigate } from '@/lib/nav';
 
 export function CreateWallet() {
   const { address: owner } = useAccount();
-  const { deployContractAsync } = useDeployContract();
+  const { send } = useChainSend();
   const [agent, setAgent] = useState('');
   const [perTx, setPerTx] = useState('5');
   const [daily, setDaily] = useState('10');
@@ -136,12 +137,12 @@ export function CreateWallet() {
             send={async () => {
               setTouched(true);
               if (!form.ok || !owner || form.p === null || form.d === null) throw new Error('Check the form');
-              return deployContractAsync({
+              const data = encodeDeployData({
                 abi: agentPayWalletAbi,
-                bytecode: agentPayWalletBytecode,
+                bytecode: agentPayWalletBytecode as Hex,
                 args: [owner, form.a as Address, USDC_ADDRESS, form.p, form.d],
-                chainId: arc.id,
               });
+              return send(undefined, data);
             }}
             onSuccess={(receipt) => {
               const created = receipt?.contractAddress;

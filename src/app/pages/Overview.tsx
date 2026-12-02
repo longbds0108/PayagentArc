@@ -2,7 +2,8 @@ import clsx from 'clsx';
 import { Bot, Snowflake } from 'lucide-react';
 import { useState } from 'react';
 import { erc20Abi } from 'viem';
-import { useAccount, useReadContract, useWriteContract } from 'wagmi';
+import { useAccount, useReadContract } from 'wagmi';
+import { useChainSend } from '@/app/hooks';
 import { arc, fmtUsdc, parseUsdc, shortAddr, USDC_ADDRESS } from '@/app/chain';
 import type { WalletCtx } from '@/app/ctx';
 import { AppLink, CopyButton, Field, Panel, TxButton, linkButtonClass } from '@/app/parts';
@@ -23,7 +24,7 @@ function Stat({ label, value, sub }: { label: string; value: string; sub?: strin
 function OwnerActions({ ctx }: { ctx: WalletCtx }) {
   const { wallet, state, refresh } = ctx;
   const { address } = useAccount();
-  const { writeContractAsync } = useWriteContract();
+  const { call: writeContractAsync } = useChainSend();
   const [action, setAction] = useState<Action>('deposit');
   const [amount, setAmount] = useState('');
 

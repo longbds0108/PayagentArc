@@ -138,7 +138,17 @@ export function TxButton({ label, send, onSuccess, variant = 'primary', disabled
             {successText} <ExplorerLink hash={state.hash} />
           </span>
         ) : null}
-        {state.phase === 'error' ? <span className="text-danger">{state.message}</span> : null}
+        {state.phase === 'error' ? (
+          <div>
+            <span className="text-danger">{state.message}</span>
+            {state.detail ? (
+              <details className="mt-1.5 text-fg-dim">
+                <summary className="cursor-pointer">Technical details</summary>
+                <p className="num mt-1 break-words text-[0.7rem] leading-relaxed">{state.detail}</p>
+              </details>
+            ) : null}
+          </div>
+        ) : null}
         {wrongChain && switchError ? <span className="text-danger">{switchError}</span> : null}
         {wrongChain && !switchError && !switching ? (
           <span className="text-fg-muted">Your wallet is on another network. Switch first, then confirm the next step.</span>
