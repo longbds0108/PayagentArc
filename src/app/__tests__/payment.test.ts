@@ -32,3 +32,23 @@ describe('expected and final results', () => {
     expect(describeResult(Status.Declined, Reason.InsufficientBalance).detail).toContain('did not hold enough');
   });
 });
+
+import { autoPayAvailable } from '@/app/payment';
+
+describe('auto-pay available now', () => {
+  const s = { frozen: false, balance: U(16), perTxLimit: U(5), dailyLimit: U(10), spentToday: 0n };
+  test('is the per-payment limit when it is the smallest', () => {
+    expect(autoPayAvailable(s)).toEqual({ amount: U(5), limitedBy: 'per-payment' });
+  });
+  test('shrinks to what is left of the daily limit', () => {
+    expect(autoPayAvailable({ ...s, spentToday: U(8) })).toEqual({ amount: U(2), limitedBy: 'daily' });
+    expect(autoPayAvailable({ ...s, spentToday: U(11) }).amount).toBe(0n);
+  });
+  test('is capped by the wallet balance', () => {
+    expect(autoPayAvailable({ ...s, balance: U(3) })).toEqual({ amount: U(3), limitedBy: 'balance' });
+    expect(autoPayAvailable({ ...s, balance: 0n })).toEqual({ amount: 0n, limitedBy: 'balance' });
+  });
+  test('is zero while frozen', () => {
+    expect(autoPayAvailable({ ...s, frozen: true })).toEqual({ amount: 0n, limitedBy: 'frozen' });
+  });
+});

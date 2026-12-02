@@ -1,4 +1,4 @@
-import { motion, useMotionValue, useReducedMotion, useSpring, useTransform } from 'framer-motion';
+import { motion } from 'framer-motion';
 import type { CSSProperties, HTMLAttributes, PointerEvent, ReactNode } from 'react';
 
 /** Fade and rise when scrolled into view. */
@@ -36,36 +36,6 @@ export function Spot({ className, children, ...rest }: HTMLAttributes<HTMLDivEle
   return (
     <div className={`spot ${className ?? ''}`} onPointerMove={onMove} {...rest}>
       {children}
-    </div>
-  );
-}
-
-/** Gentle 3D tilt that follows the pointer. Off for touch and reduced motion. */
-export function Tilt({ children, className }: { children: ReactNode; className?: string }) {
-  const reduce = useReducedMotion();
-  const px = useMotionValue(0);
-  const py = useMotionValue(0);
-  const sx = useSpring(px, { stiffness: 120, damping: 18 });
-  const sy = useSpring(py, { stiffness: 120, damping: 18 });
-  const rotateY = useTransform(sx, [-0.5, 0.5], [-5, 5]);
-  const rotateX = useTransform(sy, [-0.5, 0.5], [4, -4]);
-
-  if (reduce) return <div className={className}>{children}</div>;
-
-  const onMove = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.pointerType !== 'mouse') return;
-    const r = e.currentTarget.getBoundingClientRect();
-    px.set((e.clientX - r.left) / r.width - 0.5);
-    py.set((e.clientY - r.top) / r.height - 0.5);
-  };
-  const reset = () => {
-    px.set(0);
-    py.set(0);
-  };
-
-  return (
-    <div className={className} style={{ perspective: 1200 }} onPointerMove={onMove} onPointerLeave={reset}>
-      <motion.div style={{ rotateX, rotateY, transformStyle: 'preserve-3d' }}>{children}</motion.div>
     </div>
   );
 }

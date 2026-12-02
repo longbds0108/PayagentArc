@@ -1,13 +1,20 @@
 {
-  "contractAddress": "0x34d17e752b164bb6f3f099ed83ab95c30378e941",
+  "contractAddress": "0x40ababf4869e0bff009d7e7478de4e9ce19e974a",
   "network": "ARC-TESTNET",
   "deployerWalletId": "3c2464b2-8369-52e2-a782-800bbeca5396",
   "contract_code_path": "/home/user/app/contracts/AgentPayWallet.sol",
   "contract_compiled_code_path": "/home/user/app/contracts/out/AgentPayWallet.sol/AgentPayWallet.json",
   "contract_network_and_links": {
-    "Arc Testnet": "https://explorer.testnet.arc.io/address/0x34d17e752b164bb6f3f099ed83ab95c30378e941"
+    "Arc Testnet": "https://explorer.testnet.arc.io/address/0x40ababf4869e0bff009d7e7478de4e9ce19e974a"
   },
   "contract_deployments": [
+    {
+      "chain": "Arc Testnet",
+      "address": "0x40ababf4869e0bff009d7e7478de4e9ce19e974a",
+      "explorerUrl": "https://explorer.testnet.arc.io/address/0x40ababf4869e0bff009d7e7478de4e9ce19e974a",
+      "txHash": "0xb9a8c4d71d4289f5a2ee5cab257046e79a6aa433c26fcd8a754a9cdae45fb29c",
+      "deployedAt": "2026-12-02T07:59:00.476Z"
+    },
     {
       "chain": "Arc Testnet",
       "address": "0x34d17e752b164bb6f3f099ed83ab95c30378e941",

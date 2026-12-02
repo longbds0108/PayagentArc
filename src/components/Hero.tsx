@@ -1,6 +1,5 @@
 import { motion } from 'framer-motion';
-import { ArrowRight, Play, ShieldCheck, Snowflake } from 'lucide-react';
-import { Coin, Tilt } from '@/components/fx';
+import { ArrowRight, Play } from 'lucide-react';
 import { WalletDemo } from '@/components/WalletDemo';
 import { LinkButton } from '@/components/ui';
 
@@ -20,12 +19,9 @@ function Backdrop() {
   return (
     <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
       <div className="grid-bg absolute inset-x-0 top-0 h-[680px]" />
-      <div className="animate-drift-a absolute -left-32 top-10 size-[420px] rounded-full bg-mint/[0.14] blur-[110px]" />
-      <div className="animate-drift-b absolute -right-24 top-40 size-[380px] rounded-full bg-[#3b6cff]/[0.16] blur-[120px]" />
-      <div className="animate-drift-a absolute bottom-0 left-1/3 size-[280px] rounded-full bg-amber/[0.07] blur-[110px]" />
-      <Coin className="animate-float absolute left-[6%] top-[58%] hidden size-9 opacity-70 lg:block" />
-      <Coin className="animate-float-slow absolute left-[44%] top-[12%] hidden size-6 opacity-50 lg:block" />
-      <Coin className="animate-float-slow absolute bottom-[12%] right-[4%] hidden size-8 opacity-60 xl:block" />
+      <div className="animate-drift-a absolute -left-32 top-10 size-[420px] rounded-full bg-mint/[0.09] blur-[110px]" />
+      <div className="animate-drift-b absolute -right-24 top-40 size-[380px] rounded-full bg-[#3b6cff]/[0.10] blur-[120px]" />
+      <div className="animate-drift-a absolute bottom-0 left-1/3 size-[280px] rounded-full bg-amber/[0.04] blur-[110px]" />
     </div>
   );
 }
@@ -80,24 +76,7 @@ export function Hero() {
         </div>
 
         <motion.div {...rise(2)} className="relative min-w-0">
-          <Tilt>
-            <WalletDemo />
-          </Tilt>
-          {/* floating callouts, large screens only */}
-          <div
-            aria-hidden
-            className="animate-float absolute -left-14 top-28 hidden items-center gap-2 rounded-2xl border border-line-strong bg-surface-2/90 px-3.5 py-2.5 text-xs font-medium shadow-xl backdrop-blur xl:flex"
-          >
-            <ShieldCheck className="size-4 text-mint" />
-            Recipient verified
-          </div>
-          <div
-            aria-hidden
-            className="animate-float-slow absolute -right-10 bottom-52 hidden items-center gap-2 rounded-2xl border border-danger/30 bg-surface-2/90 px-3.5 py-2.5 text-xs font-medium shadow-xl backdrop-blur xl:flex"
-          >
-            <Snowflake className="size-4 text-danger" />
-            Freeze anytime
-          </div>
+          <WalletDemo />
         </motion.div>
       </div>
     </section>

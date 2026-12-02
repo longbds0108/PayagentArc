@@ -5,8 +5,6 @@ import { Dashboard } from '@/components/Dashboard';
 import { Faq } from '@/components/Faq';
 import { FinalCta, Footer } from '@/components/FinalCta';
 import { Header } from '@/components/Header';
-import { Marquee, Overview } from '@/components/Overview';
-import { Walkthrough } from '@/components/Walkthrough';
 import { Hero } from '@/components/Hero';
 import { HowItWorks } from '@/components/HowItWorks';
 import { usePathname } from '@/lib/nav';
@@ -15,10 +13,7 @@ function Home() {
   return (
     <main>
       <Hero />
-      <Marquee />
-      <Overview />
       <HowItWorks />
-      <Walkthrough />
       <Controls />
       <Faq />
       <FinalCta />
@@ -37,7 +32,7 @@ export default function App() {
       >
         Skip to content
       </a>
-      <BuiltWithBadge />
+      {isDashboard ? null : <BuiltWithBadge />}
       {isDashboard ? (
         <div id="content">
           <Dashboard />

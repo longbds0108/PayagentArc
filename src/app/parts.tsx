@@ -1,10 +1,10 @@
 import clsx from 'clsx';
 import { useModal } from 'connectkit';
 import { Check, CircleDashed, Copy, ExternalLink } from 'lucide-react';
-import { useState, type AnchorHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useState, type AnchorHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
 import type { Hash, TransactionReceipt } from 'viem';
 import { useAccount, useSwitchChain } from 'wagmi';
-import { Button, buttonClass } from '@/components/ui';
+import { Button, buttonClass, StatusBadge } from '@/components/ui';
 import { arc, txUrl } from '@/app/chain';
 import { describeTxError, useTx } from '@/app/hooks';
 import { navigate } from '@/lib/nav';
@@ -75,10 +75,12 @@ interface TxButtonProps {
   disabled?: boolean;
   className?: string;
   successText?: string;
+  /** Called with true while a signature or confirmation is pending, so a form can lock its fields. */
+  onBusyChange?: (busy: boolean) => void;
 }
 
 /** A button that runs one wallet transaction and shows each real stage under it. */
-export function TxButton({ label, send, onSuccess, variant = 'primary', disabled, className, successText = 'Confirmed on Arc.' }: TxButtonProps) {
+export function TxButton({ label, send, onSuccess, variant = 'primary', disabled, className, successText = 'Confirmed on Arc.', onBusyChange }: TxButtonProps) {
   const { isConnected, chainId } = useAccount();
   const { setOpen } = useModal();
   const { switchChainAsync, isPending: switching } = useSwitchChain();
@@ -88,6 +90,10 @@ export function TxButton({ label, send, onSuccess, variant = 'primary', disabled
   const [rechecking, setRechecking] = useState(false);
   const busy = state.phase === 'signing' || state.phase === 'confirming';
   const timedOut = state.phase === 'timeout';
+  const locked = busy || timedOut;
+  useEffect(() => {
+    onBusyChange?.(locked);
+  }, [locked, onBusyChange]);
 
   const text = state.phase === 'signing' ? 'Confirm in wallet…' : state.phase === 'confirming' ? 'Waiting for Arc…' : label;
   const spinner = <CircleDashed aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />;
@@ -145,35 +151,64 @@ export function TxButton({ label, send, onSuccess, variant = 'primary', disabled
           Connect wallet
         </Button>
       )}
-      <div role="status" aria-live="polite" className="mt-2 min-h-5 text-xs leading-relaxed">
-        {state.phase === 'signing' ? <span className="text-fg-muted">Waiting for your signature in the wallet.</span> : null}
+      <div role="status" aria-live="polite" className="mt-2 min-h-[2.75rem] text-xs leading-relaxed">
+        {state.phase === 'signing' ? (
+          <p className="flex flex-wrap items-center gap-2">
+            <StatusBadge kind="neutral">Waiting for signature</StatusBadge>
+            <span className="text-fg-muted">Confirm in your wallet.</span>
+          </p>
+        ) : null}
         {state.phase === 'confirming' && state.hash ? (
-          <span className="text-amber">
-            Sent. Waiting for Arc to confirm. <ExplorerLink hash={state.hash} />
-          </span>
+          <p className="flex flex-wrap items-center gap-2">
+            <StatusBadge kind="neutral">Submitted</StatusBadge>
+            <span className="text-fg-muted">Waiting for Arc to confirm.</span>
+            <ExplorerLink hash={state.hash}>
+              <span className="num">{state.hash.slice(0, 10)}…</span>
+            </ExplorerLink>
+          </p>
         ) : null}
         {state.phase === 'success' && state.hash ? (
-          <span className="text-mint">
-            {successText} <ExplorerLink hash={state.hash} />
-          </span>
+          <p className="flex flex-wrap items-center gap-2">
+            <StatusBadge kind="paid">Confirmed</StatusBadge>
+            <span className="text-fg-muted">{successText}</span>
+            <ExplorerLink hash={state.hash}>
+              <span className="num">{state.hash.slice(0, 10)}…</span>
+            </ExplorerLink>
+          </p>
         ) : null}
-        {state.phase === 'cancelled' ? <span className="text-fg-muted">{state.message}</span> : null}
+        {state.phase === 'cancelled' ? (
+          <p className="flex flex-wrap items-center gap-2">
+            <StatusBadge kind="neutral">Cancelled</StatusBadge>
+            <span className="text-fg-muted">{state.message}</span>
+          </p>
+        ) : null}
         {timedOut && state.hash ? (
-          <span className="text-amber">
-            {state.message} <ExplorerLink hash={state.hash} />{' '}
+          <p className="flex flex-wrap items-center gap-2">
+            <StatusBadge kind="neutral">Submitted</StatusBadge>
+            <span className="text-fg-muted">{state.message}</span>
+            <ExplorerLink hash={state.hash}>
+              <span className="num">{state.hash.slice(0, 10)}…</span>
+            </ExplorerLink>
             <button type="button" className="underline underline-offset-2" onClick={reset}>
               Start over
             </button>
-          </span>
+          </p>
         ) : null}
         {state.phase === 'reverted' && state.hash ? (
-          <span className="text-danger">
-            {state.message} <ExplorerLink hash={state.hash} />
-          </span>
+          <p className="flex flex-wrap items-center gap-2">
+            <StatusBadge kind="rejected">Failed</StatusBadge>
+            <span className="text-fg-muted">{state.message}</span>
+            <ExplorerLink hash={state.hash}>
+              <span className="num">{state.hash.slice(0, 10)}…</span>
+            </ExplorerLink>
+          </p>
         ) : null}
         {state.phase === 'error' ? (
           <div>
-            <span className="text-danger">{state.message}</span>
+            <p className="flex flex-wrap items-start gap-2">
+              <StatusBadge kind="rejected">Failed</StatusBadge>
+              <span className="min-w-0 flex-1 text-fg-muted">{state.message}</span>
+            </p>
             {state.detail ? (
               <details className="mt-1.5 text-fg-dim">
                 <summary className="cursor-pointer">Technical details</summary>
@@ -208,7 +243,7 @@ export function Field({ label, hint, error, suffix, mono, id, className, ...rest
       </label>
       <div
         className={clsx(
-          'mt-2 flex min-h-12 items-center rounded-xl border bg-ink-2 px-3.5 transition-colors focus-within:border-mint/60',
+          'mt-2 flex min-h-12 items-center rounded-xl border bg-ink-2 px-3.5 transition-colors focus-within:border-mint/60 has-[:disabled]:opacity-60',
           error ? 'border-danger/60' : 'border-line-strong',
         )}
       >
@@ -241,7 +276,7 @@ export function Field({ label, hint, error, suffix, mono, id, className, ...rest
 
 export function Panel({ title, description, children, className }: { title?: string; description?: string; children: ReactNode; className?: string }) {
   return (
-    <section className={clsx('card p-5 sm:p-6', className)}>
+    <section className={clsx('card min-w-0 border-line-strong p-5 sm:p-6', className)}>
       {title ? <h2 className="text-lg font-semibold tracking-normal">{title}</h2> : null}
       {description ? <p className="mt-1 max-w-[60ch] text-sm leading-relaxed text-fg-muted">{description}</p> : null}
       <div className={title ? 'mt-5' : undefined}>{children}</div>

@@ -10,11 +10,11 @@ export function LogoMark({ className = 'size-8' }: { className?: string }) {
   );
 }
 
-export function Logo() {
+export function Logo({ wordmarkClassName = '' }: { wordmarkClassName?: string }) {
   return (
     <span className="flex items-center gap-2.5">
       <LogoMark />
-      <span className="text-[0.95rem] font-semibold tracking-tight">
+      <span className={`text-[0.95rem] font-semibold tracking-tight ${wordmarkClassName}`}>
         Agent<span className="text-mint">Pay</span>
       </span>
     </span>

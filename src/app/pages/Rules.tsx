@@ -50,7 +50,7 @@ export function Rules({ ctx }: { ctx: WalletCtx }) {
 
       <Panel title="Spending limits" description="Payments inside both limits go through on their own. Anything above waits for your approval.">
         {owner ? (
-          <div className="grid items-start gap-5 sm:grid-cols-[1fr_1fr_auto]">
+          <div className="grid grid-cols-1 items-start gap-5 sm:grid-cols-[1fr_1fr_auto]">
             <Field label="Per payment" suffix="USDC" inputMode="decimal" value={perTx} onChange={(e) => setPerTx(e.target.value)} />
             <Field label="Per day" suffix="USDC" inputMode="decimal" value={daily} onChange={(e) => setDaily(e.target.value)} error={limitsError} />
             <TxButton
@@ -66,7 +66,7 @@ export function Rules({ ctx }: { ctx: WalletCtx }) {
             />
           </div>
         ) : (
-          <dl className="grid gap-4 sm:grid-cols-2">
+          <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <dt className="text-sm text-fg-muted">Per payment</dt>
               <dd className="num mt-1 text-xl font-semibold">{fmtUsdc(state.perTxLimit)} USDC</dd>

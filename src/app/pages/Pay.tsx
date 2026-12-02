@@ -19,6 +19,7 @@ export function Pay({ ctx }: { ctx: WalletCtx }) {
   const { call } = useChainSend();
   const [to, setTo] = useState('');
   const [amount, setAmount] = useState('');
+  const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
 
   const dest = to.trim();
@@ -45,7 +46,7 @@ export function Pay({ ctx }: { ctx: WalletCtx }) {
   };
 
   return (
-    <div className="grid items-start gap-5 lg:grid-cols-[1.1fr_0.9fr]">
+    <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[1.1fr_0.9fr]">
       <Panel title="Send a payment" description="The agent asks the wallet to pay. The contract checks the rules and decides.">
         {!isAgent ? (
           <p className="mb-5 rounded-xl border border-line bg-white/[0.03] px-4 py-3 text-sm text-fg-muted">
@@ -57,13 +58,14 @@ export function Pay({ ctx }: { ctx: WalletCtx }) {
           </p>
         ) : null}
         <div className="space-y-5">
-          <Field label="Recipient address" placeholder="0x…" mono value={to} onChange={(e) => setTo(e.target.value)} error={toError} />
+          <Field label="Recipient address" placeholder="0x…" mono value={to} disabled={busy} onChange={(e) => setTo(e.target.value)} error={toError} />
           <Field
             label="Amount"
             inputMode="decimal"
             placeholder="0.00"
             suffix="USDC"
             value={amount}
+            disabled={busy}
             onChange={(e) => setAmount(e.target.value)}
             error={amountError}
             hint={`Wallet balance: ${fmtUsdc(state.balance)} USDC`}
@@ -96,6 +98,7 @@ export function Pay({ ctx }: { ctx: WalletCtx }) {
             return call({ address: wallet, abi: agentPayWalletAbi, functionName: 'requestPayment', args: [dest as Address, parsed] });
           }}
           onSuccess={onSuccess}
+          onBusyChange={setBusy}
         />
 
         {result ? (

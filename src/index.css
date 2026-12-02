@@ -16,7 +16,7 @@
   --color-line-strong: rgb(148 170 205 / 0.26);
   --color-fg: #f2f6fc;
   --color-fg-muted: #93a4bc;
-  --color-fg-dim: #6c7e98;
+  --color-fg-dim: #8294ae;
   --color-mint: #68e5bf;
   --color-mint-ink: #05261d;
   --color-amber: #f6c66a;
@@ -109,22 +109,6 @@
   0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
   50% { transform: translate3d(-70px, 30px, 0) scale(1.08); }
 }
-@keyframes marquee {
-  from { transform: translateX(0); }
-  to { transform: translateX(-50%); }
-}
-@keyframes flow-x {
-  0% { transform: translateX(-10%); opacity: 0; }
-  15% { opacity: 1; }
-  85% { opacity: 1; }
-  100% { transform: translateX(110%); opacity: 0; }
-}
-@keyframes flow-y {
-  0% { transform: translateY(-10%); opacity: 0; }
-  15% { opacity: 1; }
-  85% { opacity: 1; }
-  100% { transform: translateY(110%); opacity: 0; }
-}
 @keyframes ring-out {
   0% { transform: scale(0.35); opacity: 0.55; }
   100% { transform: scale(1.5); opacity: 0; }
@@ -145,9 +129,6 @@
 .animate-float-slow { animation: float-y 9s ease-in-out infinite; }
 .animate-drift-a { animation: drift-a 16s ease-in-out infinite; }
 .animate-drift-b { animation: drift-b 20s ease-in-out infinite; }
-.animate-marquee { animation: marquee 38s linear infinite; }
-.animate-flow-x { animation: flow-x 2.2s ease-in-out infinite; }
-.animate-flow-y { animation: flow-y 2.2s ease-in-out infinite; }
 .animate-ring-out { animation: ring-out 4.8s ease-out infinite; }
 .animate-orbit { animation: orbit 22s linear infinite; }
 .animate-orbit-rev { animation: orbit 30s linear infinite reverse; }
@@ -179,9 +160,18 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-float, .animate-float-slow, .animate-drift-a, .animate-drift-b, .animate-marquee,
-  .animate-flow-x, .animate-flow-y, .animate-ring-out, .animate-orbit, .animate-orbit-rev,
+  .animate-float, .animate-float-slow, .animate-drift-a, .animate-drift-b, .animate-ring-out, .animate-orbit, .animate-orbit-rev,
   .animate-sheen, .animate-blink {
     animation: none !important;
+  }
+}
+
+/* Safety net: when motion is reduced, nothing animates or eases, anywhere. */
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
   }
 }

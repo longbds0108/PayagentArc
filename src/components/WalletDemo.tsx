@@ -71,12 +71,7 @@ export function WalletDemo() {
 
   return (
     <div id="demo" className="relative w-full min-w-0">
-      {/* soft glow behind the card */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -inset-6 rounded-[2.5rem] bg-[radial-gradient(60%_50%_at_50%_30%,rgb(104_229_191_/_0.16),transparent_70%)] blur-2xl"
-      />
-      <div className="relative rounded-[1.6rem] bg-gradient-to-b from-mint/40 via-line-strong to-line p-px shadow-[0_30px_80px_-30px_rgb(0_0_0_/_0.7)]">
+      <div className="relative rounded-[1.6rem] bg-gradient-to-b from-mint/30 via-line-strong to-line p-px shadow-[0_24px_60px_-30px_rgb(0_0_0_/_0.7)]">
         <section aria-label="Interactive demo" className="rounded-[calc(1.6rem-1px)] bg-surface p-4 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-2 rounded-full border border-mint/30 bg-mint/10 px-3 py-1 text-xs font-semibold text-mint">

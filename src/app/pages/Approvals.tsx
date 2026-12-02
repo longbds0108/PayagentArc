@@ -39,32 +39,45 @@ function RequestCard({ r, ctx, now }: { r: Req; ctx: WalletCtx; now: number }) {
         : null;
 
   return (
-    <li className="card p-5 sm:p-6">
+    <li className="card border-line-strong p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="num text-3xl font-semibold">
-            {fmtUsdc(r.amount)} <span className="text-base font-normal text-fg-muted">USDC</span>
-          </p>
-          <p className="mt-2 flex items-center text-sm text-fg-muted">
-            To <span className="num ml-1.5 text-fg">{shortAddr(r.to)}</span>
-            <CopyButton value={r.to} label="Copy recipient address" />
-          </p>
-        </div>
-        <div className="flex flex-col items-end gap-2">
-          <StatusBadge kind="pending">Needs approval</StatusBadge>
-          <span className="num text-xs text-fg-dim">{timeLeft(r.expiresAt, now)}</span>
-        </div>
+        <p className="num text-3xl font-semibold">
+          {fmtUsdc(r.amount)} <span className="text-base font-normal text-fg-muted">USDC</span>
+        </p>
+        <StatusBadge kind="pending">Needs approval</StatusBadge>
       </div>
-      <p className="mt-4 rounded-xl bg-amber/[0.07] px-3.5 py-2.5 text-sm text-amber">Why: {reasonText(r.reason)}.</p>
-      {blocker ? <p className="mt-3 text-sm text-fg-muted">{blocker}</p> : null}
+      <dl className="mt-4 space-y-2.5 text-sm">
+        <div className="flex items-center justify-between gap-3">
+          <dt className="text-fg-muted">To</dt>
+          <dd className="num flex items-center">
+            <span title={r.to}>{shortAddr(r.to)}</span>
+            <CopyButton value={r.to} label="Copy recipient address" />
+          </dd>
+        </div>
+        <div className="flex items-start justify-between gap-3">
+          <dt className="text-fg-muted">Why it needs you</dt>
+          <dd className="text-right font-medium text-amber">{reasonText(r.reason)}</dd>
+        </div>
+        <div className="flex items-center justify-between gap-3">
+          <dt className="text-fg-muted">Time left</dt>
+          <dd className="num">{timeLeft(r.expiresAt, now)}</dd>
+        </div>
+      </dl>
       <div className="mt-5 grid gap-3 sm:grid-cols-2">
-        <TxButton
-          label="Approve and pay"
-          successText="Paid."
-          disabled={!!blocker}
-          send={() => writeContractAsync({ address: wallet, abi: agentPayWalletAbi, functionName: 'approveRequest', args: [BigInt(r.id)], chainId: arc.id })}
-          onSuccess={refresh}
-        />
+        <div className="min-w-0">
+          {blocker ? (
+            <p className="mb-2 text-xs leading-relaxed text-amber" role="note">
+              {blocker}
+            </p>
+          ) : null}
+          <TxButton
+            label="Approve and pay"
+            successText="Paid."
+            disabled={!!blocker}
+            send={() => writeContractAsync({ address: wallet, abi: agentPayWalletAbi, functionName: 'approveRequest', args: [BigInt(r.id)], chainId: arc.id })}
+            onSuccess={refresh}
+          />
+        </div>
         <TxButton
           variant="secondary"
           label="Reject"

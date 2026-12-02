@@ -14,3 +14,4 @@
 - `.gitignore` ignores `/lib/` (Foundry deps at the repo root only). A bare `lib` rule once hid `src/lib/` and broke clean builds.
 - Pure logic with unit tests (`bun run test`): `money.ts` (native 18 vs ERC-20 6 decimals, Use max), `probe.ts` (open-wallet states), `requests.ts` (pending scan, paging, tx links), `payment.ts`, `errors.ts`, `config.ts`.
 - Agent integration script: `scripts/agent-pay.ts` (signer from `AGENT_PRIVATE_KEY` or stdin, never stored or printed).
+- UI rules (Dec 2 design pass): the homepage is Hero + demo, 3 steps, 4 controls, FAQ, final CTA. `/app` leads with Create wallet and Open by address, recent wallets first, the 7-page guide collapsed. Wallet tabs: all five on desktop, role-based primary tabs plus "More" on mobile. The dashboard avoids glow and blur, the Arc Studio badge is inline in the app footer, `--color-fg-dim` is #8294ae for AA contrast.

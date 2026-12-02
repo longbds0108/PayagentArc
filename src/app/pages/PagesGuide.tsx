@@ -150,9 +150,11 @@ const ITEMS: Item[] = [
 export function PagesGuide({ wallet }: { wallet: Address | undefined }) {
   return (
     <section aria-labelledby="guide-title">
-      <h2 id="guide-title" className="text-2xl font-semibold">What is inside Agent Pay</h2>
-      <p className="mt-2 max-w-[60ch] text-sm leading-relaxed text-fg-muted">
-        Seven pages. The first two are open now. The other five live inside a wallet, so create or open one to use them. Pictures show example data.
+      <h2 id="guide-title" className="sr-only">
+        The seven pages
+      </h2>
+      <p className="max-w-[60ch] text-sm leading-relaxed text-fg-muted">
+        The first two pages are open now. The other five live inside a wallet, so create or open one to use them. Pictures show example data.
       </p>
       <ul className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {ITEMS.map((it, i) => {

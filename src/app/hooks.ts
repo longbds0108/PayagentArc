@@ -399,3 +399,36 @@ export function useRole(state: WalletState | null): Role {
   if (address.toLowerCase() === state.agent.toLowerCase()) return 'agent';
   return 'viewer';
 }
+
+/** A small read of a saved wallet for the "Recent wallets" list. Null until every field loaded. */
+export function useWalletSummary(wallet: Address) {
+  const base = { address: wallet, abi: agentPayWalletAbi, chainId: arc.id } as const;
+  const q = useReadContracts({
+    allowFailure: true,
+    contracts: [
+      { ...base, functionName: 'owner' },
+      { ...base, functionName: 'agent' },
+      { ...base, functionName: 'frozen' },
+      { address: USDC_ADDRESS, abi: erc20Abi, functionName: 'balanceOf', args: [wallet], chainId: arc.id },
+    ],
+    query: { staleTime: 15_000, retry: 0 },
+  });
+  const r = q.data;
+  if (!r || r.some((x) => x.status !== 'success')) return null;
+  return { owner: r[0].result as Address, agent: r[1].result as Address, frozen: r[2].result as boolean, balance: r[3].result as bigint };
+}
+
+/** The newest request, for the agent's "latest status" card. Null when there is none yet. */
+export function useLatestRequest(wallet: Address, count: bigint | undefined) {
+  const client = usePublicClient({ chainId: arc.id });
+  return useQuery({
+    queryKey: ['agentpay', wallet, 'latest', count?.toString()],
+    enabled: !!client && count !== undefined && count > 0n,
+    retry: 1,
+    queryFn: async () => {
+      if (!client || count === undefined) return null;
+      const items = await rawPage(client, wallet, Number(count) - 1, 1);
+      return items[0] ?? null;
+    },
+  });
+}

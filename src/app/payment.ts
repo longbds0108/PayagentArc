@@ -58,3 +58,37 @@ export function describeResult(status: number, reason: number): Outcome {
   }
   return { kind: 'rejected', title: 'Not paid', detail: 'The contract did not pay this request.' };
 }
+
+export type AutoPayLimit = 'frozen' | 'balance' | 'per-payment' | 'daily' | 'none';
+
+/**
+ * The most the agent can pay on its own in a single request right now, and what sets that ceiling.
+ * It is the smallest of: the wallet balance, the per-payment limit and what is left of today's limit. Zero while frozen.
+ */
+export function autoPayAvailable(s: { frozen: boolean; balance: bigint; perTxLimit: bigint; dailyLimit: bigint; spentToday: bigint }): { amount: bigint; limitedBy: AutoPayLimit } {
+  if (s.frozen) return { amount: 0n, limitedBy: 'frozen' };
+  const dailyLeft = s.dailyLimit > s.spentToday ? s.dailyLimit - s.spentToday : 0n;
+  const candidates: [bigint, AutoPayLimit][] = [
+    [s.balance, 'balance'],
+    [s.perTxLimit, 'per-payment'],
+    [dailyLeft, 'daily'],
+  ];
+  let best = candidates[0];
+  for (const c of candidates) if (c[0] < best[0]) best = c;
+  return { amount: best[0], limitedBy: best[0] === 0n && s.balance === 0n ? 'balance' : best[1] };
+}
+
+export function autoPayExplanation(limitedBy: AutoPayLimit): string {
+  switch (limitedBy) {
+    case 'frozen':
+      return 'The agent is frozen, so it cannot pay anything until you unfreeze it.';
+    case 'balance':
+      return 'Limited by the USDC in this wallet. Deposit more to raise it.';
+    case 'per-payment':
+      return 'Limited by your per-payment limit. Larger payments wait for your approval.';
+    case 'daily':
+      return 'Limited by what is left of today\u2019s daily limit. It resets at 00:00 UTC.';
+    default:
+      return '';
+  }
+}

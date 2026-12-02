@@ -16,7 +16,9 @@ export function CreateWallet() {
   const [agent, setAgent] = useState('');
   const [perTx, setPerTx] = useState('5');
   const [daily, setDaily] = useState('10');
-  const [touched, setTouched] = useState(false);
+  const [seen, setSeen] = useState({ agent: false, perTx: false, daily: false });
+  const [busy, setBusy] = useState(false);
+  const mark = (k: 'agent' | 'perTx' | 'daily') => () => setSeen((v) => ({ ...v, [k]: true }));
   const [note, setNote] = useState<string | null>(null);
 
   // Deploying costs a network fee, paid in USDC on Arc (about 0.05 USDC). Show the one USDC balance, never two.
@@ -45,7 +47,11 @@ export function CreateWallet() {
     return { errors, a, p, d, ok: Object.keys(errors).length === 0 };
   }, [agent, perTx, daily, owner]);
 
-  const show = (k: 'agent' | 'perTx' | 'daily') => (touched ? form.errors[k] : null);
+  // Errors appear as soon as a field is left, or at once for a full-length address and for the daily-vs-payment rule.
+  const show = (k: 'agent' | 'perTx' | 'daily') => {
+    const visible = k === 'agent' ? seen.agent || agent.trim().length >= 42 : k === 'daily' ? seen.daily || seen.perTx : seen.perTx;
+    return visible ? form.errors[k] : null;
+  };
 
   return (
     <div className="space-y-8">
@@ -60,8 +66,8 @@ export function CreateWallet() {
         </p>
       </div>
 
-      <div className="grid items-start gap-5 lg:grid-cols-[1.1fr_0.9fr]">
-        <Panel title="Agent and limits">
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[1.1fr_0.9fr]">
+        <Panel title="Agent and limits" description="You can change limits and recipients later.">
           <div className="space-y-5">
             <Field
               label="Agent address"
@@ -69,18 +75,20 @@ export function CreateWallet() {
               mono
               value={agent}
               onChange={(e) => setAgent(e.target.value)}
-              onBlur={() => setTouched(true)}
+              onBlur={mark('agent')}
+              disabled={busy}
               error={show('agent')}
               hint="The wallet your agent signs payment requests with."
             />
-            <div className="grid gap-5 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
               <Field
                 label="Per-payment limit"
                 inputMode="decimal"
                 suffix="USDC"
                 value={perTx}
                 onChange={(e) => setPerTx(e.target.value)}
-                onBlur={() => setTouched(true)}
+                onBlur={mark('perTx')}
+                disabled={busy}
                 error={show('perTx')}
                 hint="Payments above this wait for you."
               />
@@ -90,7 +98,8 @@ export function CreateWallet() {
                 suffix="USDC"
                 value={daily}
                 onChange={(e) => setDaily(e.target.value)}
-                onBlur={() => setTouched(true)}
+                onBlur={mark('daily')}
+                disabled={busy}
                 error={show('daily')}
                 hint="Resets every day at 00:00 UTC."
               />
@@ -131,13 +140,15 @@ export function CreateWallet() {
               , then try again.
             </p>
           ) : null}
+          {!form.ok ? <p className="mt-4 text-xs text-fg-muted">Fix the highlighted fields to continue.</p> : null}
           <TxButton
-            className="mt-5"
+            className="mt-3"
             label="Deploy wallet"
             successText="Wallet deployed."
             disabled={!form.ok}
+            onBusyChange={setBusy}
             send={async () => {
-              setTouched(true);
+              setSeen({ agent: true, perTx: true, daily: true });
               if (!form.ok || !owner || form.p === null || form.d === null) throw new Error('Check the form');
               const data = encodeDeployData({
                 abi: agentPayWalletAbi,
