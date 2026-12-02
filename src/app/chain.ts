@@ -42,24 +42,8 @@ export function fmtDateTime(seconds: bigint | number): string {
   });
 }
 
-/** Contract enums, mirrored from AgentPayWallet.sol. */
-export const Status = {
-  Pending: 0,
-  PaidAuto: 1,
-  PaidApproved: 2,
-  Rejected: 3,
-  Declined: 4,
-  Expired: 5,
-  Cancelled: 6,
-} as const;
-
-export const Reason = {
-  None: 0,
-  OverPerTxLimit: 1,
-  OverDailyLimit: 2,
-  RecipientNotAllowed: 3,
-  InsufficientBalance: 4,
-} as const;
+export { Reason, Status } from '@/app/requests';
+import { Reason, Status } from '@/app/requests';
 
 export type StatusKind = 'paid' | 'pending' | 'rejected' | 'neutral';
 

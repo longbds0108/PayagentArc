@@ -1,11 +1,11 @@
-import { Check, X } from 'lucide-react';
+import { Check, CircleDashed, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useChainSend } from '@/app/hooks';
-import { arc, fmtUsdc, reasonText, shortAddr, Status } from '@/app/chain';
+import { arc, fmtUsdc, reasonText, shortAddr } from '@/app/chain';
 import type { WalletCtx } from '@/app/ctx';
 import type { Req } from '@/app/hooks';
 import { AppLink, CopyButton, EmptyState, Panel, TxButton, linkButtonClass } from '@/app/parts';
-import { StatusBadge } from '@/components/ui';
+import { Button, StatusBadge } from '@/components/ui';
 import { agentPayWalletAbi } from '@/contracts/agentPayWallet';
 
 function useNowSeconds() {
@@ -79,7 +79,7 @@ function RequestCard({ r, ctx, now }: { r: Req; ctx: WalletCtx; now: number }) {
 
 export function Approvals({ ctx }: { ctx: WalletCtx }) {
   const now = useNowSeconds();
-  const pending = ctx.requests.filter((r) => r.status === Status.Pending);
+  const pending = ctx.pending;
 
   if (ctx.role !== 'owner') {
     return (
@@ -101,14 +101,38 @@ export function Approvals({ ctx }: { ctx: WalletCtx }) {
         title="Waiting for you"
         description="Each request pays only the recorded amount to the recorded address. Requests expire after 24 hours. Approved payments count toward today\u2019s total."
       >
-        {pending.length === 0 ? (
-          <EmptyState title="Nothing to approve" body="When your agent asks for more than your limits allow, the request appears here." />
+        {pending.isLoading ? (
+          <p className="flex items-center gap-2 text-sm text-fg-muted" role="status">
+            <CircleDashed aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />
+            Looking for requests waiting for you…
+          </p>
+        ) : pending.isError ? (
+          <EmptyState
+            title="Could not load your requests"
+            body="We could not read the request list from Arc, so we cannot tell whether anything is waiting. This is not an empty list."
+            action={
+              <Button variant="secondary" onClick={pending.refetch}>
+                Try again
+              </Button>
+            }
+          />
         ) : (
-          <ul className="space-y-4">
-            {pending.map((r) => (
-              <RequestCard key={r.id} r={r} ctx={ctx} now={now} />
-            ))}
-          </ul>
+          <>
+            {!pending.complete ? (
+              <p role="alert" className="mb-4 rounded-xl border border-amber/30 bg-amber/[0.07] px-4 py-3 text-sm text-amber">
+                This list may be incomplete: the search stopped early. Reload to search again.
+              </p>
+            ) : null}
+            {pending.items.length === 0 ? (
+              <EmptyState title="Nothing to approve" body="When your agent asks for more than your limits allow, the request appears here." />
+            ) : (
+              <ul className="space-y-4">
+                {pending.items.map((r) => (
+                  <RequestCard key={r.id} r={r} ctx={ctx} now={now} />
+                ))}
+              </ul>
+            )}
+          </>
         )}
       </Panel>
       <p className="flex items-center gap-2 text-xs text-fg-dim">

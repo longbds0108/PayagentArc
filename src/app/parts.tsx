@@ -6,7 +6,7 @@ import type { Hash, TransactionReceipt } from 'viem';
 import { useAccount, useSwitchChain } from 'wagmi';
 import { Button, buttonClass } from '@/components/ui';
 import { arc, txUrl } from '@/app/chain';
-import { parseTxError, useTx } from '@/app/hooks';
+import { describeTxError, useTx } from '@/app/hooks';
 import { navigate } from '@/lib/nav';
 
 /** In-app link with client-side navigation. */
@@ -77,18 +77,20 @@ interface TxButtonProps {
   successText?: string;
 }
 
-/** A button that runs one wallet transaction and shows honest, real status under it. */
+/** A button that runs one wallet transaction and shows each real stage under it. */
 export function TxButton({ label, send, onSuccess, variant = 'primary', disabled, className, successText = 'Confirmed on Arc.' }: TxButtonProps) {
   const { isConnected, chainId } = useAccount();
   const { setOpen } = useModal();
   const { switchChainAsync, isPending: switching } = useSwitchChain();
   const [switchError, setSwitchError] = useState<string | null>(null);
   const wrongChain = isConnected && chainId !== arc.id;
-  const { state, run } = useTx();
+  const { state, run, recheck, reset } = useTx();
+  const [rechecking, setRechecking] = useState(false);
   const busy = state.phase === 'signing' || state.phase === 'confirming';
+  const timedOut = state.phase === 'timeout';
 
-  const text =
-    state.phase === 'signing' ? 'Confirm in wallet…' : state.phase === 'confirming' ? 'Waiting for Arc…' : label;
+  const text = state.phase === 'signing' ? 'Confirm in wallet…' : state.phase === 'confirming' ? 'Waiting for Arc…' : label;
+  const spinner = <CircleDashed aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />;
 
   return (
     <div className={clsx('min-w-0', className)}>
@@ -102,12 +104,28 @@ export function TxButton({ label, send, onSuccess, variant = 'primary', disabled
             try {
               await switchChainAsync({ chainId: arc.id });
             } catch (e) {
-              setSwitchError(parseTxError(e));
+              const f = describeTxError(e);
+              setSwitchError(f.cancelled ? null : f.message);
             }
           }}
         >
-          {switching ? <CircleDashed aria-hidden className="size-4 animate-spin motion-reduce:animate-none" /> : null}
+          {switching ? spinner : null}
           {switching ? 'Check your wallet…' : `Switch to ${arc.name}`}
+        </Button>
+      ) : isConnected && timedOut ? (
+        <Button
+          variant="secondary"
+          className="w-full"
+          disabled={rechecking}
+          onClick={async () => {
+            setRechecking(true);
+            const receipt = await recheck();
+            setRechecking(false);
+            if (receipt) onSuccess?.(receipt);
+          }}
+        >
+          {rechecking ? spinner : null}
+          Check again
         </Button>
       ) : isConnected ? (
         <Button
@@ -119,7 +137,7 @@ export function TxButton({ label, send, onSuccess, variant = 'primary', disabled
             if (receipt) onSuccess?.(receipt);
           }}
         >
-          {busy ? <CircleDashed aria-hidden className="size-4 animate-spin motion-reduce:animate-none" /> : null}
+          {busy ? spinner : null}
           {text}
         </Button>
       ) : (
@@ -128,14 +146,29 @@ export function TxButton({ label, send, onSuccess, variant = 'primary', disabled
         </Button>
       )}
       <div role="status" aria-live="polite" className="mt-2 min-h-5 text-xs leading-relaxed">
+        {state.phase === 'signing' ? <span className="text-fg-muted">Waiting for your signature in the wallet.</span> : null}
         {state.phase === 'confirming' && state.hash ? (
           <span className="text-amber">
-            Pending confirmation. <ExplorerLink hash={state.hash} />
+            Sent. Waiting for Arc to confirm. <ExplorerLink hash={state.hash} />
           </span>
         ) : null}
         {state.phase === 'success' && state.hash ? (
           <span className="text-mint">
             {successText} <ExplorerLink hash={state.hash} />
+          </span>
+        ) : null}
+        {state.phase === 'cancelled' ? <span className="text-fg-muted">{state.message}</span> : null}
+        {timedOut && state.hash ? (
+          <span className="text-amber">
+            {state.message} <ExplorerLink hash={state.hash} />{' '}
+            <button type="button" className="underline underline-offset-2" onClick={reset}>
+              Start over
+            </button>
+          </span>
+        ) : null}
+        {state.phase === 'reverted' && state.hash ? (
+          <span className="text-danger">
+            {state.message} <ExplorerLink hash={state.hash} />
           </span>
         ) : null}
         {state.phase === 'error' ? (

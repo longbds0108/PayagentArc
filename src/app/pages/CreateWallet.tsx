@@ -17,6 +17,7 @@ export function CreateWallet() {
   const [perTx, setPerTx] = useState('5');
   const [daily, setDaily] = useState('10');
   const [touched, setTouched] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
 
   // Deploying costs a network fee, paid in USDC on Arc (about 0.05 USDC). Show the one USDC balance, never two.
   const FEE_HINT = 50_000n;
@@ -34,6 +35,7 @@ export function CreateWallet() {
     const errors: { agent?: string; perTx?: string; daily?: string } = {};
     const a = agent.trim();
     if (!isAddress(a)) errors.agent = 'Enter the agent\u2019s wallet address (0x…).';
+    else if (/^0x0{40}$/i.test(a)) errors.agent = 'The zero address cannot be an agent.';
     else if (owner && a.toLowerCase() === owner.toLowerCase()) errors.agent = 'Use a different address from your own wallet.';
     const p = parseUsdc(perTx);
     const d = parseUsdc(daily);
@@ -145,14 +147,22 @@ export function CreateWallet() {
               return send(undefined, data);
             }}
             onSuccess={(receipt) => {
-              const created = receipt?.contractAddress;
+              setNote(null);
+              const created = receipt.contractAddress;
               if (created) {
                 rememberWallet(created);
                 sessionStorage.setItem('agentpay:new', created);
                 navigate(`/app/w/${created}`);
+              } else {
+                setNote('The transaction confirmed but returned no wallet address. Check it on the explorer.');
               }
             }}
           />
+          {note ? (
+            <p role="alert" className="mt-3 text-xs text-amber">
+              {note}
+            </p>
+          ) : null}
         </Panel>
       </div>
     </div>

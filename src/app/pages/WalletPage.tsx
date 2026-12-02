@@ -1,18 +1,19 @@
 import clsx from 'clsx';
 import { ArrowLeft, CircleDashed, ExternalLink } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import type { Address } from 'viem';
-import { addressUrl, arc, Status } from '@/app/chain';
+import { addressUrl, arc } from '@/app/chain';
 import type { WalletCtx } from '@/app/ctx';
-import { useRequests, useRole, useWalletState } from '@/app/hooks';
+import { usePendingRequests, useRefreshWallet, useRole, useWalletState } from '@/app/hooks';
 import { Approvals } from '@/app/pages/Approvals';
 import { History } from '@/app/pages/History';
 import { Overview } from '@/app/pages/Overview';
 import { Pay } from '@/app/pages/Pay';
 import { Rules } from '@/app/pages/Rules';
 import { AppLink, CopyButton, EmptyState, linkButtonClass } from '@/app/parts';
+import { freshWindowExpired, FRESH_WALLET_POLL_MS } from '@/app/probe';
 import { rememberWallet } from '@/app/storage';
-import { StatusBadge } from '@/components/ui';
+import { Button, StatusBadge } from '@/components/ui';
 
 const TABS = [
   { id: 'overview', label: 'Overview' },
@@ -27,10 +28,20 @@ type TabId = (typeof TABS)[number]['id'];
 const ROLE_LABEL = { owner: 'You are the owner', agent: 'You are the agent', viewer: 'View only' } as const;
 
 export function WalletPage({ wallet, tab }: { wallet: Address; tab: string }) {
+  // A wallet deployed a moment ago may not be visible to every RPC node yet. Poll for a bounded time.
   const fresh = sessionStorage.getItem('agentpay:new') === wallet;
-  const { state, isLoading, notAWallet, refetch } = useWalletState(wallet, fresh);
+  const [startedAt, setStartedAt] = useState(() => Date.now());
+  const [expired, setExpired] = useState(false);
+  const { state, probe, refetch } = useWalletState(wallet, fresh && !expired);
   const role = useRole(state);
-  const reqs = useRequests(wallet, state?.requestCount);
+  const pendingQ = usePendingRequests(wallet, state?.requestCount);
+  const refresh = useRefreshWallet(wallet, refetch);
+
+  useEffect(() => {
+    if (!fresh || state) return;
+    const id = window.setInterval(() => setExpired(freshWindowExpired(startedAt, Date.now())), FRESH_WALLET_POLL_MS);
+    return () => window.clearInterval(id);
+  }, [fresh, state, startedAt]);
 
   useEffect(() => {
     if (state) {
@@ -39,7 +50,14 @@ export function WalletPage({ wallet, tab }: { wallet: Address; tab: string }) {
     }
   }, [state, wallet]);
 
-  if (isLoading || (!state && (!notAWallet || fresh))) {
+  const retry = () => {
+    setStartedAt(Date.now());
+    setExpired(false);
+    void refetch();
+  };
+
+  const waitingForFresh = fresh && !expired && probe.kind !== 'ready';
+  if (probe.kind === 'loading' || waitingForFresh) {
     return (
       <div className="flex items-center gap-3 py-20 text-fg-muted" role="status">
         <CircleDashed aria-hidden className="size-5 animate-spin motion-reduce:animate-none" />
@@ -48,18 +66,31 @@ export function WalletPage({ wallet, tab }: { wallet: Address; tab: string }) {
     );
   }
 
-  if (!state) {
+  const back = (
+    <div className="flex flex-wrap justify-center gap-3">
+      <Button variant="secondary" onClick={retry}>
+        Try again
+      </Button>
+      <AppLink href="/app" className={linkButtonClass('ghost')}>
+        Back to Agent Pay
+      </AppLink>
+    </div>
+  );
+
+  if (probe.kind === 'rpc-error') {
+    return <EmptyState title="Cannot read this wallet right now" body={`The ${arc.name} RPC did not answer, so we cannot tell what is at this address. Nothing is wrong with the wallet. Try again in a moment.`} action={back} />;
+  }
+  if (probe.kind === 'no-contract') {
     return (
       <EmptyState
-        title="This is not an Agent Pay wallet"
-        body={`No wallet contract answered at this address on ${arc.name}. Check the address and the network.`}
-        action={
-          <AppLink href="/app" className={linkButtonClass('secondary')}>
-            Back to Agent Pay
-          </AppLink>
-        }
+        title="No contract at this address"
+        body={`${arc.name} has no contract here. Check the address, and that you are on the right network. If you just deployed it, the transaction may still be confirming.`}
+        action={back}
       />
     );
+  }
+  if (probe.kind === 'incompatible' || !state) {
+    return <EmptyState title="This is not an Agent Pay wallet" body={probe.kind === 'incompatible' ? probe.reason : 'The contract did not answer as expected.'} action={back} />;
   }
 
   const ctx: WalletCtx = {
@@ -67,12 +98,15 @@ export function WalletPage({ wallet, tab }: { wallet: Address; tab: string }) {
     base: `/app/w/${wallet}`,
     state,
     role,
-    requests: reqs.items,
-    pendingCount: reqs.items.filter((r) => r.status === Status.Pending).length,
-    refresh: () => {
-      void refetch();
-      void reqs.refetch();
+    pending: {
+      items: pendingQ.data?.items ?? [],
+      isLoading: pendingQ.isLoading,
+      isError: pendingQ.isError,
+      complete: pendingQ.data?.complete ?? true,
+      refetch: () => void pendingQ.refetch(),
     },
+    pendingCount: pendingQ.data?.items.length ?? 0,
+    refresh,
   };
 
   return <WalletLayout ctx={ctx} tab={tab} />;
