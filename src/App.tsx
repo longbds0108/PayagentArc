@@ -1,4 +1,5 @@
 import { MotionConfig } from 'framer-motion';
+import { BuiltWithBadge } from '@/components/BuiltWithBadge';
 import { Controls } from '@/components/Controls';
 import { Dashboard } from '@/components/Dashboard';
 import { Faq } from '@/components/Faq';
@@ -36,6 +37,7 @@ export default function App() {
       >
         Skip to content
       </a>
+      <BuiltWithBadge />
       {isDashboard ? (
         <div id="content">
           <Dashboard />
