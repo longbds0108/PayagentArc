@@ -5,6 +5,7 @@ import { useAccount } from 'wagmi';
 import { arc, FAUCET_URL, shortAddr } from '@/app/chain';
 import { AppLink, Field, Panel, linkButtonClass } from '@/app/parts';
 import { forgetWallet, loadWallets } from '@/app/storage';
+import { PagesGuide } from '@/app/pages/PagesGuide';
 import { Button } from '@/components/ui';
 import { navigate } from '@/lib/nav';
 
@@ -122,6 +123,8 @@ export function AppHome() {
           </ul>
         </Panel>
       ) : null}
+
+      <PagesGuide wallet={wallets[0]} />
 
       <p className="text-sm text-fg-muted">
         Need test USDC for gas and funding?{' '}
