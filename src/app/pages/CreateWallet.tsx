@@ -1,0 +1,131 @@
+import { ArrowLeft } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { isAddress, type Address } from 'viem';
+import { useAccount, useDeployContract } from 'wagmi';
+import { arc, fmtUsdc, parseUsdc, shortAddr, USDC_ADDRESS } from '@/app/chain';
+import { AppLink, Field, Panel, TxButton } from '@/app/parts';
+import { rememberWallet } from '@/app/storage';
+import { agentPayWalletAbi, agentPayWalletBytecode } from '@/contracts/agentPayWallet';
+import { navigate } from '@/lib/nav';
+
+export function CreateWallet() {
+  const { address: owner } = useAccount();
+  const { deployContractAsync } = useDeployContract();
+  const [agent, setAgent] = useState('');
+  const [perTx, setPerTx] = useState('5');
+  const [daily, setDaily] = useState('10');
+  const [touched, setTouched] = useState(false);
+
+  const form = useMemo(() => {
+    const errors: { agent?: string; perTx?: string; daily?: string } = {};
+    const a = agent.trim();
+    if (!isAddress(a)) errors.agent = 'Enter the agent\u2019s wallet address (0x…).';
+    else if (owner && a.toLowerCase() === owner.toLowerCase()) errors.agent = 'Use a different address from your own wallet.';
+    const p = parseUsdc(perTx);
+    const d = parseUsdc(daily);
+    if (p === null || p === 0n) errors.perTx = 'Enter an amount above 0, up to 6 decimals.';
+    if (d === null || d === 0n) errors.daily = 'Enter an amount above 0, up to 6 decimals.';
+    if (p !== null && d !== null && p > d) errors.daily = 'The daily limit must be at least the per-payment limit.';
+    return { errors, a, p, d, ok: Object.keys(errors).length === 0 };
+  }, [agent, perTx, daily, owner]);
+
+  const show = (k: 'agent' | 'perTx' | 'daily') => (touched ? form.errors[k] : null);
+
+  return (
+    <div className="space-y-8">
+      <div>
+        <AppLink href="/app" className="inline-flex items-center gap-1.5 text-sm text-fg-muted hover:text-fg">
+          <ArrowLeft aria-hidden className="size-4" />
+          Back
+        </AppLink>
+        <h1 className="mt-5 text-4xl font-semibold leading-[1.05] sm:text-5xl">Create a wallet</h1>
+        <p className="mt-4 max-w-[56ch] text-base leading-relaxed text-fg-muted">
+          One wallet holds one USDC budget for one agent. You will fund it and add approved recipients next.
+        </p>
+      </div>
+
+      <div className="grid items-start gap-5 lg:grid-cols-[1.1fr_0.9fr]">
+        <Panel title="Agent and limits">
+          <div className="space-y-5">
+            <Field
+              label="Agent address"
+              placeholder="0x…"
+              mono
+              value={agent}
+              onChange={(e) => setAgent(e.target.value)}
+              onBlur={() => setTouched(true)}
+              error={show('agent')}
+              hint="The wallet your agent signs payment requests with."
+            />
+            <div className="grid gap-5 sm:grid-cols-2">
+              <Field
+                label="Per-payment limit"
+                inputMode="decimal"
+                suffix="USDC"
+                value={perTx}
+                onChange={(e) => setPerTx(e.target.value)}
+                onBlur={() => setTouched(true)}
+                error={show('perTx')}
+                hint="Payments above this wait for you."
+              />
+              <Field
+                label="Daily limit"
+                inputMode="decimal"
+                suffix="USDC"
+                value={daily}
+                onChange={(e) => setDaily(e.target.value)}
+                onBlur={() => setTouched(true)}
+                error={show('daily')}
+                hint="Resets every day at 00:00 UTC."
+              />
+            </div>
+          </div>
+        </Panel>
+
+        <Panel title="Review">
+          <dl className="space-y-3.5 text-sm">
+            {[
+              ['Network', arc.name],
+              ['Owner (you)', owner ? shortAddr(owner) : 'Connect your wallet'],
+              ['Agent', isAddress(agent.trim()) ? shortAddr(agent.trim()) : '—'],
+              ['Per payment', form.p ? `${fmtUsdc(form.p)} USDC` : '—'],
+              ['Per day', form.d ? `${fmtUsdc(form.d)} USDC` : '—'],
+              ['Token', 'USDC'],
+            ].map(([k, v]) => (
+              <div key={k} className="flex items-baseline justify-between gap-4">
+                <dt className="text-fg-muted">{k}</dt>
+                <dd className="num text-right font-medium">{v}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="mt-5 border-t border-line pt-4 text-xs leading-relaxed text-fg-dim">
+            You sign one transaction to deploy. The network fee is paid in USDC. Payments above your limits always wait for your approval.
+          </p>
+          <TxButton
+            className="mt-5"
+            label="Deploy wallet"
+            successText="Wallet deployed."
+            disabled={!form.ok}
+            send={async () => {
+              setTouched(true);
+              if (!form.ok || !owner || form.p === null || form.d === null) throw new Error('Check the form');
+              return deployContractAsync({
+                abi: agentPayWalletAbi,
+                bytecode: agentPayWalletBytecode,
+                args: [owner, form.a as Address, USDC_ADDRESS, form.p, form.d],
+                chainId: arc.id,
+              });
+            }}
+            onSuccess={(receipt) => {
+              const created = receipt?.contractAddress;
+              if (created) {
+                rememberWallet(created);
+                navigate(`/app/w/${created}`);
+              }
+            }}
+          />
+        </Panel>
+      </div>
+    </div>
+  );
+}

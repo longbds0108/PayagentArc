@@ -1,0 +1,234 @@
+import { useQuery } from '@tanstack/react-query';
+import { useCallback, useState } from 'react';
+import { BaseError, ContractFunctionRevertedError, erc20Abi, type Address, type Hash, type TransactionReceipt } from 'viem';
+import { useAccount, usePublicClient, useReadContract, useReadContracts, useSwitchChain } from 'wagmi';
+import { arc, USDC_ADDRESS } from '@/app/chain';
+import { agentPayWalletAbi } from '@/contracts/agentPayWallet';
+
+/* ---------- reading ---------- */
+
+export interface WalletState {
+  owner: Address;
+  agent: Address;
+  perTxLimit: bigint;
+  dailyLimit: bigint;
+  frozen: boolean;
+  spentToday: bigint;
+  requestCount: bigint;
+  recipients: readonly Address[];
+  balance: bigint;
+  createdAtBlock: bigint;
+}
+
+export function useWalletState(wallet: Address) {
+  const base = { address: wallet, abi: agentPayWalletAbi, chainId: arc.id } as const;
+  const q = useReadContracts({
+    allowFailure: true,
+    contracts: [
+      { ...base, functionName: 'owner' },
+      { ...base, functionName: 'agent' },
+      { ...base, functionName: 'perTxLimit' },
+      { ...base, functionName: 'dailyLimit' },
+      { ...base, functionName: 'frozen' },
+      { ...base, functionName: 'spentToday' },
+      { ...base, functionName: 'requestCount' },
+      { ...base, functionName: 'recipients' },
+      { ...base, functionName: 'createdAtBlock' },
+      { address: USDC_ADDRESS, abi: erc20Abi, functionName: 'balanceOf', args: [wallet], chainId: arc.id },
+    ],
+    query: { refetchInterval: 8_000 },
+  });
+
+  const r = q.data;
+  let state: WalletState | null = null;
+  if (r && r.every((x) => x.status === 'success')) {
+    state = {
+      owner: r[0].result as Address,
+      agent: r[1].result as Address,
+      perTxLimit: r[2].result as bigint,
+      dailyLimit: r[3].result as bigint,
+      frozen: r[4].result as boolean,
+      spentToday: r[5].result as bigint,
+      requestCount: r[6].result as bigint,
+      recipients: r[7].result as readonly Address[],
+      createdAtBlock: r[8].result as bigint,
+      balance: r[9].result as bigint,
+    };
+  }
+  const notAWallet = !!r && !state && !q.isFetching;
+  return { state, isLoading: q.isLoading, notAWallet, refetch: q.refetch };
+}
+
+export interface Req {
+  id: number;
+  to: Address;
+  amount: bigint;
+  createdAt: bigint;
+  expiresAt: bigint;
+  status: number;
+  reason: number;
+}
+
+const PAGE = 60n;
+
+/** Latest requests, newest first, with the contract's effective status. */
+export function useRequests(wallet: Address, count: bigint | undefined) {
+  const offset = count && count > PAGE ? count - PAGE : 0n;
+  const q = useReadContract({
+    address: wallet,
+    abi: agentPayWalletAbi,
+    functionName: 'getRequests',
+    args: [offset, PAGE],
+    chainId: arc.id,
+    query: { enabled: count !== undefined, refetchInterval: 8_000 },
+  });
+  const items: Req[] = (q.data ?? [])
+    .map((r, i) => ({
+      id: Number(offset) + i,
+      to: r.to,
+      amount: r.amount,
+      createdAt: r.createdAt,
+      expiresAt: r.expiresAt,
+      status: Number(r.status),
+      reason: Number(r.reason),
+    }))
+    .reverse();
+  return { items, isLoading: q.isLoading, refetch: q.refetch };
+}
+
+/** Maps request id -> the transaction that last changed it, scanned from recent blocks. */
+export function useTxHashes(wallet: Address, fromBlock: bigint | undefined, count: bigint | undefined) {
+  const client = usePublicClient({ chainId: arc.id });
+  return useQuery({
+    queryKey: ['agentpay-tx-hashes', wallet, count?.toString()],
+    enabled: !!client && fromBlock !== undefined && count !== undefined && count > 0n,
+    staleTime: 15_000,
+    queryFn: async () => {
+      const map = new Map<number, Hash>();
+      if (!client || fromBlock === undefined) return map;
+      const head = await client.getBlockNumber();
+      const events = [
+        { name: 'PaymentRequested', final: false },
+        { name: 'RequestApproved', final: true },
+        { name: 'RequestRejected', final: true },
+      ] as const;
+      const abiEvents = agentPayWalletAbi.filter((x) => x.type === 'event' && events.some((e) => e.name === x.name));
+
+      const scan = async (from: bigint, to: bigint) => {
+        const logs = await client.getLogs({ address: wallet, events: abiEvents, fromBlock: from, toBlock: to, strict: true });
+        for (const log of logs) {
+          const id = Number((log.args as { id: bigint }).id);
+          const isFinal = log.eventName !== 'PaymentRequested';
+          if (isFinal || !map.has(id)) map.set(id, log.transactionHash);
+        }
+      };
+
+      try {
+        await scan(fromBlock, head);
+      } catch {
+        // The node refused the full range. Walk back from the head in smaller steps.
+        const step = 50_000n;
+        let to: bigint = head;
+        for (let i = 0; i < 40 && to >= fromBlock; i++) {
+          const from: bigint = to - step + 1n > fromBlock ? to - step + 1n : fromBlock;
+          try {
+            await scan(from, to);
+          } catch {
+            break;
+          }
+          if (from === fromBlock) break;
+          to = from - 1n;
+        }
+      }
+      return map;
+    },
+  });
+}
+
+/* ---------- writing ---------- */
+
+export type TxPhase = 'idle' | 'signing' | 'confirming' | 'success' | 'error';
+export interface TxState {
+  phase: TxPhase;
+  hash?: Hash;
+  message?: string;
+}
+
+const REVERT_TEXT: Record<string, string> = {
+  UnauthorizedAgent: 'Only the active agent can send payments from this wallet.',
+  WalletFrozen: 'The agent is frozen. Unfreeze it first.',
+  AlreadyFrozen: 'The agent is already frozen.',
+  NotFrozen: 'The agent is not frozen.',
+  ZeroAmount: 'Enter an amount above zero.',
+  ZeroAddress: 'That address is not valid.',
+  RequestExpired: 'This request has expired.',
+  RequestCancelled: 'This request was cancelled by a freeze or an agent change.',
+  RequestNotPending: 'This request is no longer waiting for approval.',
+  RecipientNotAllowed: 'The recipient is not on the approved list.',
+  InsufficientBalance: 'The wallet does not have enough USDC.',
+  OwnableUnauthorizedAccount: 'Only the wallet owner can do this.',
+};
+
+/** Returns null for a user-cancelled signature, which is not an error. */
+export function parseTxError(e: unknown): string | null {
+  if (e instanceof BaseError) {
+    if (e.walk((x) => (x as { name?: string }).name === 'UserRejectedRequestError')) return null;
+    const revert = e.walk((x) => x instanceof ContractFunctionRevertedError);
+    if (revert instanceof ContractFunctionRevertedError && revert.data?.errorName) {
+      return REVERT_TEXT[revert.data.errorName] ?? `The contract refused this (${revert.data.errorName}).`;
+    }
+    const msg = e.shortMessage.toLowerCase();
+    if (msg.includes('insufficient funds') || msg.includes('exceeds the balance')) {
+      return 'Not enough USDC to pay the network fee. Get test USDC from the faucet.';
+    }
+    return e.shortMessage;
+  }
+  const m = e instanceof Error ? e.message : '';
+  if (m.toLowerCase().includes('user rejected')) return null;
+  return 'Something went wrong. Please try again.';
+}
+
+/** Runs one wallet transaction: switch network, sign, wait for the receipt. */
+export function useTx() {
+  const { chainId } = useAccount();
+  const { switchChainAsync } = useSwitchChain();
+  const client = usePublicClient({ chainId: arc.id });
+  const [state, setState] = useState<TxState>({ phase: 'idle' });
+
+  const run = useCallback(
+    async (send: () => Promise<Hash>): Promise<TransactionReceipt | null> => {
+      try {
+        if (chainId !== arc.id) await switchChainAsync({ chainId: arc.id });
+        setState({ phase: 'signing' });
+        const hash = await send();
+        setState({ phase: 'confirming', hash });
+        if (!client) throw new Error('No RPC client');
+        const receipt = await client.waitForTransactionReceipt({ hash });
+        if (receipt.status !== 'success') {
+          setState({ phase: 'error', hash, message: 'The transaction was reverted onchain.' });
+          return null;
+        }
+        setState({ phase: 'success', hash });
+        return receipt;
+      } catch (e) {
+        const message = parseTxError(e);
+        setState(message === null ? { phase: 'idle' } : { phase: 'error', message });
+        return null;
+      }
+    },
+    [chainId, client, switchChainAsync],
+  );
+
+  const reset = useCallback(() => setState({ phase: 'idle' }), []);
+  return { state, run, reset };
+}
+
+export type Role = 'owner' | 'agent' | 'viewer';
+
+export function useRole(state: WalletState | null): Role {
+  const { address } = useAccount();
+  if (!address || !state) return 'viewer';
+  if (address.toLowerCase() === state.owner.toLowerCase()) return 'owner';
+  if (address.toLowerCase() === state.agent.toLowerCase()) return 'agent';
+  return 'viewer';
+}

@@ -1,0 +1,193 @@
+import clsx from 'clsx';
+import { useModal } from 'connectkit';
+import { Check, CircleDashed, Copy, ExternalLink } from 'lucide-react';
+import { useState, type AnchorHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
+import type { Hash, TransactionReceipt } from 'viem';
+import { useAccount } from 'wagmi';
+import { Button, buttonClass } from '@/components/ui';
+import { txUrl } from '@/app/chain';
+import { useTx } from '@/app/hooks';
+import { navigate } from '@/lib/nav';
+
+/** In-app link with client-side navigation. */
+export function AppLink({ href, className, children, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) {
+  return (
+    <a
+      href={href}
+      className={className}
+      onClick={(e) => {
+        if (e.metaKey || e.ctrlKey || e.button !== 0) return;
+        e.preventDefault();
+        navigate(href);
+      }}
+      {...rest}
+    >
+      {children}
+    </a>
+  );
+}
+
+export function linkButtonClass(variant: 'primary' | 'secondary' | 'ghost' = 'secondary') {
+  return buttonClass(variant, 'md');
+}
+
+export function CopyButton({ value, label = 'Copy' }: { value: string; label?: string }) {
+  const [done, setDone] = useState(false);
+  return (
+    <button
+      type="button"
+      aria-label={`${label} ${value}`}
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(value);
+          setDone(true);
+          window.setTimeout(() => setDone(false), 1400);
+        } catch {
+          /* clipboard blocked: nothing to do */
+        }
+      }}
+      className="inline-grid size-9 place-items-center rounded-lg text-fg-muted transition-colors hover:bg-white/[0.07] hover:text-fg"
+    >
+      {done ? <Check aria-hidden className="size-4 text-mint" /> : <Copy aria-hidden className="size-4" />}
+    </button>
+  );
+}
+
+export function ExplorerLink({ hash, children = 'View on explorer' }: { hash: Hash; children?: ReactNode }) {
+  return (
+    <a
+      href={txUrl(hash)}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="inline-flex items-center gap-1 text-mint underline-offset-4 hover:underline"
+    >
+      {children}
+      <ExternalLink aria-hidden className="size-3.5" />
+    </a>
+  );
+}
+
+interface TxButtonProps {
+  label: string;
+  send: () => Promise<Hash>;
+  onSuccess?: (receipt: TransactionReceipt) => void;
+  variant?: 'primary' | 'secondary' | 'danger' | 'ghost';
+  disabled?: boolean;
+  className?: string;
+  successText?: string;
+}
+
+/** A button that runs one wallet transaction and shows honest, real status under it. */
+export function TxButton({ label, send, onSuccess, variant = 'primary', disabled, className, successText = 'Confirmed on Arc.' }: TxButtonProps) {
+  const { isConnected } = useAccount();
+  const { setOpen } = useModal();
+  const { state, run } = useTx();
+  const busy = state.phase === 'signing' || state.phase === 'confirming';
+
+  const text =
+    state.phase === 'signing' ? 'Confirm in wallet…' : state.phase === 'confirming' ? 'Waiting for Arc…' : label;
+
+  return (
+    <div className={clsx('min-w-0', className)}>
+      {isConnected ? (
+        <Button
+          variant={variant}
+          disabled={disabled || busy}
+          className="w-full"
+          onClick={async () => {
+            const receipt = await run(send);
+            if (receipt) onSuccess?.(receipt);
+          }}
+        >
+          {busy ? <CircleDashed aria-hidden className="size-4 animate-spin motion-reduce:animate-none" /> : null}
+          {text}
+        </Button>
+      ) : (
+        <Button variant="secondary" className="w-full" onClick={() => setOpen(true)}>
+          Connect wallet
+        </Button>
+      )}
+      <div role="status" aria-live="polite" className="mt-2 min-h-5 text-xs leading-relaxed">
+        {state.phase === 'confirming' && state.hash ? (
+          <span className="text-amber">
+            Pending confirmation. <ExplorerLink hash={state.hash} />
+          </span>
+        ) : null}
+        {state.phase === 'success' && state.hash ? (
+          <span className="text-mint">
+            {successText} <ExplorerLink hash={state.hash} />
+          </span>
+        ) : null}
+        {state.phase === 'error' ? <span className="text-danger">{state.message}</span> : null}
+      </div>
+    </div>
+  );
+}
+
+interface FieldProps extends InputHTMLAttributes<HTMLInputElement> {
+  label: string;
+  hint?: string;
+  error?: string | null;
+  suffix?: string;
+  mono?: boolean;
+}
+
+export function Field({ label, hint, error, suffix, mono, id, className, ...rest }: FieldProps) {
+  const fieldId = id ?? `f-${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+  return (
+    <div className={className}>
+      <label htmlFor={fieldId} className="text-sm font-medium">
+        {label}
+      </label>
+      <div
+        className={clsx(
+          'mt-2 flex min-h-12 items-center rounded-xl border bg-ink-2 px-3.5 transition-colors focus-within:border-mint/60',
+          error ? 'border-danger/60' : 'border-line-strong',
+        )}
+      >
+        <input
+          id={fieldId}
+          aria-invalid={!!error}
+          aria-describedby={error ? `${fieldId}-err` : hint ? `${fieldId}-hint` : undefined}
+          autoComplete="off"
+          spellCheck={false}
+          className={clsx(
+            'min-w-0 flex-1 bg-transparent py-3 text-base text-fg outline-none placeholder:text-fg-dim',
+            mono && 'num text-sm',
+          )}
+          {...rest}
+        />
+        {suffix ? <span className="num ml-2 text-sm text-fg-muted">{suffix}</span> : null}
+      </div>
+      {error ? (
+        <p id={`${fieldId}-err`} className="mt-1.5 text-xs text-danger">
+          {error}
+        </p>
+      ) : hint ? (
+        <p id={`${fieldId}-hint`} className="mt-1.5 text-xs text-fg-dim">
+          {hint}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+export function Panel({ title, description, children, className }: { title?: string; description?: string; children: ReactNode; className?: string }) {
+  return (
+    <section className={clsx('card p-5 sm:p-6', className)}>
+      {title ? <h2 className="text-lg font-semibold tracking-normal">{title}</h2> : null}
+      {description ? <p className="mt-1 max-w-[60ch] text-sm leading-relaxed text-fg-muted">{description}</p> : null}
+      <div className={title ? 'mt-5' : undefined}>{children}</div>
+    </section>
+  );
+}
+
+export function EmptyState({ title, body, action }: { title: string; body: string; action?: ReactNode }) {
+  return (
+    <div className="rounded-2xl border border-dashed border-line-strong px-6 py-10 text-center">
+      <p className="font-medium">{title}</p>
+      <p className="mx-auto mt-1.5 max-w-[44ch] text-sm leading-relaxed text-fg-muted">{body}</p>
+      {action ? <div className="mt-5 flex justify-center">{action}</div> : null}
+    </div>
+  );
+}
