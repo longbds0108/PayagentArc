@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useRef, useState } from 'react';
 import { BaseError, ContractFunctionRevertedError, erc20Abi, type Address, type Hash, type TransactionReceipt } from 'viem';
-import { useAccount, usePublicClient, useReadContract, useReadContracts, useSwitchChain } from 'wagmi';
+import { useAccount, usePublicClient, useReadContract, useReadContracts } from 'wagmi';
 import { arc, USDC_ADDRESS } from '@/app/chain';
 import { agentPayWalletAbi } from '@/contracts/agentPayWallet';
 
@@ -172,7 +172,7 @@ export function parseTxError(e: unknown): string | null {
     if (e.walk((x) => (x as { name?: string }).name === 'UserRejectedRequestError')) return null;
     // -32002: the wallet already has a popup open and waiting for an answer.
     if (e.walk((x) => (x as { name?: string; code?: number }).name === 'ResourceUnavailableRpcError' || (x as { code?: number }).code === -32002)) {
-      return 'Your wallet already has a request waiting. Open your wallet, approve or reject it, then try again.';
+      return 'Your wallet already has a request waiting, possibly hidden. Open the wallet extension, approve or reject every pending request, reload this page, then try again.';
     }
     if (e.walk((x) => (x as { name?: string }).name === 'SwitchChainError' || (x as { name?: string }).name === 'ChainNotConfiguredError')) {
       return 'Could not switch your wallet to Arc Testnet. Add the network in your wallet, then try again.';
@@ -195,7 +195,6 @@ export function parseTxError(e: unknown): string | null {
 /** Runs one wallet transaction: switch network, sign, wait for the receipt. */
 export function useTx() {
   const { chainId } = useAccount();
-  const { switchChainAsync } = useSwitchChain();
   const client = usePublicClient({ chainId: arc.id });
   const [state, setState] = useState<TxState>({ phase: 'idle' });
   const running = useRef(false);
@@ -207,7 +206,9 @@ export function useTx() {
       running.current = true;
       setState({ phase: 'signing' });
       try {
-        if (chainId !== arc.id) await switchChainAsync({ chainId: arc.id });
+        // Switching networks is its own step in the UI. Sending a transaction while the wallet is still
+        // asking about the network makes it refuse with "resource not available".
+        if (chainId !== arc.id) throw new Error('Switch your wallet to Arc Testnet first.');
         const hash = await send();
         setState({ phase: 'confirming', hash });
         if (!client) throw new Error('No RPC client');
@@ -226,7 +227,7 @@ export function useTx() {
         running.current = false;
       }
     },
-    [chainId, client, switchChainAsync],
+    [chainId, client],
   );
 
   const reset = useCallback(() => setState({ phase: 'idle' }), []);

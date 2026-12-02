@@ -3,10 +3,10 @@ import { useModal } from 'connectkit';
 import { Check, CircleDashed, Copy, ExternalLink } from 'lucide-react';
 import { useState, type AnchorHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
 import type { Hash, TransactionReceipt } from 'viem';
-import { useAccount } from 'wagmi';
+import { useAccount, useSwitchChain } from 'wagmi';
 import { Button, buttonClass } from '@/components/ui';
-import { txUrl } from '@/app/chain';
-import { useTx } from '@/app/hooks';
+import { arc, txUrl } from '@/app/chain';
+import { parseTxError, useTx } from '@/app/hooks';
 import { navigate } from '@/lib/nav';
 
 /** In-app link with client-side navigation. */
@@ -79,8 +79,11 @@ interface TxButtonProps {
 
 /** A button that runs one wallet transaction and shows honest, real status under it. */
 export function TxButton({ label, send, onSuccess, variant = 'primary', disabled, className, successText = 'Confirmed on Arc.' }: TxButtonProps) {
-  const { isConnected } = useAccount();
+  const { isConnected, chainId } = useAccount();
   const { setOpen } = useModal();
+  const { switchChainAsync, isPending: switching } = useSwitchChain();
+  const [switchError, setSwitchError] = useState<string | null>(null);
+  const wrongChain = isConnected && chainId !== arc.id;
   const { state, run } = useTx();
   const busy = state.phase === 'signing' || state.phase === 'confirming';
 
@@ -89,7 +92,24 @@ export function TxButton({ label, send, onSuccess, variant = 'primary', disabled
 
   return (
     <div className={clsx('min-w-0', className)}>
-      {isConnected ? (
+      {wrongChain ? (
+        <Button
+          variant="secondary"
+          className="w-full"
+          disabled={switching}
+          onClick={async () => {
+            setSwitchError(null);
+            try {
+              await switchChainAsync({ chainId: arc.id });
+            } catch (e) {
+              setSwitchError(parseTxError(e));
+            }
+          }}
+        >
+          {switching ? <CircleDashed aria-hidden className="size-4 animate-spin motion-reduce:animate-none" /> : null}
+          {switching ? 'Check your wallet…' : `Switch to ${arc.name}`}
+        </Button>
+      ) : isConnected ? (
         <Button
           variant={variant}
           disabled={disabled || busy}
@@ -119,6 +139,10 @@ export function TxButton({ label, send, onSuccess, variant = 'primary', disabled
           </span>
         ) : null}
         {state.phase === 'error' ? <span className="text-danger">{state.message}</span> : null}
+        {wrongChain && switchError ? <span className="text-danger">{switchError}</span> : null}
+        {wrongChain && !switchError && !switching ? (
+          <span className="text-fg-muted">Your wallet is on another network. Switch first, then confirm the next step.</span>
+        ) : null}
       </div>
     </div>
   );
