@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { BaseError, ContractFunctionRevertedError, erc20Abi, type Address, type Hash, type TransactionReceipt } from 'viem';
 import { useAccount, usePublicClient, useReadContract, useReadContracts, useSwitchChain } from 'wagmi';
 import { arc, USDC_ADDRESS } from '@/app/chain';
@@ -173,6 +173,13 @@ const REVERT_TEXT: Record<string, string> = {
 export function parseTxError(e: unknown): string | null {
   if (e instanceof BaseError) {
     if (e.walk((x) => (x as { name?: string }).name === 'UserRejectedRequestError')) return null;
+    // -32002: the wallet already has a popup open and waiting for an answer.
+    if (e.walk((x) => (x as { name?: string; code?: number }).name === 'ResourceUnavailableRpcError' || (x as { code?: number }).code === -32002)) {
+      return 'Your wallet already has a request waiting. Open your wallet, approve or reject it, then try again.';
+    }
+    if (e.walk((x) => (x as { name?: string }).name === 'SwitchChainError' || (x as { name?: string }).name === 'ChainNotConfiguredError')) {
+      return 'Could not switch your wallet to Arc Testnet. Add the network in your wallet, then try again.';
+    }
     const revert = e.walk((x) => x instanceof ContractFunctionRevertedError);
     if (revert instanceof ContractFunctionRevertedError && revert.data?.errorName) {
       return REVERT_TEXT[revert.data.errorName] ?? `The contract refused this (${revert.data.errorName}).`;
@@ -194,12 +201,16 @@ export function useTx() {
   const { switchChainAsync } = useSwitchChain();
   const client = usePublicClient({ chainId: arc.id });
   const [state, setState] = useState<TxState>({ phase: 'idle' });
+  const running = useRef(false);
 
   const run = useCallback(
     async (send: () => Promise<Hash>): Promise<TransactionReceipt | null> => {
+      // One wallet request at a time. A second click while a popup is open makes the wallet refuse with "resource not available".
+      if (running.current) return null;
+      running.current = true;
+      setState({ phase: 'signing' });
       try {
         if (chainId !== arc.id) await switchChainAsync({ chainId: arc.id });
-        setState({ phase: 'signing' });
         const hash = await send();
         setState({ phase: 'confirming', hash });
         if (!client) throw new Error('No RPC client');
@@ -214,6 +225,8 @@ export function useTx() {
         const message = parseTxError(e);
         setState(message === null ? { phase: 'idle' } : { phase: 'error', message });
         return null;
+      } finally {
+        running.current = false;
       }
     },
     [chainId, client, switchChainAsync],
