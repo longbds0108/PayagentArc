@@ -1,13 +1,14 @@
 import { formatUnits, parseUnits, type Address, type Hash } from 'viem';
 import { arcTestnet } from 'viem/chains';
+import { arcConfig } from '@/app/config';
 
 /** Arc Testnet facts. Values come from the Arc docs; configurable ones live in .env. */
 export const arc = arcTestnet;
 
-export const ARC_RPC_URL: string = import.meta.env.VITE_ARC_TESTNET_RPC_URL || arcTestnet.rpcUrls.default.http[0];
+export const ARC_RPC_URL: string = arcConfig.rpcUrl;
 
-/** USDC ERC-20 view on Arc: 6 decimals. The native gas view has 18 and is never used for amounts here. */
-export const USDC_ADDRESS = (import.meta.env.VITE_ARC_USDC_ADDRESS ?? '') as Address;
+/** USDC ERC-20 view on Arc: 6 decimals. The native gas view has 18 and is handled only in `money.ts`. */
+export const USDC_ADDRESS: Address = arcConfig.usdc;
 export const USDC_DECIMALS = 6;
 
 export const FAUCET_URL = 'https://faucet.circle.com';

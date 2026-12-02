@@ -1,0 +1,9 @@
+[build]
+  command = "bun install --frozen-lockfile && bun run build"
+  publish = "dist"
+
+# Single-page app: every path serves index.html so /app/w/<address>/rules works on reload.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
