@@ -7,3 +7,6 @@
 - Wallet routes: `/app`, `/app/create`, `/app/w/<address>` plus `/rules`, `/approvals`, `/pay`, `/history`.
 - Wallet stack is wagmi v2 + ConnectKit (injected wallets only, no WalletConnect project id).
 - Contract review: balanced review found no issues. 73 Foundry tests pass (`forge test`, needs `lib/forge-std`).
+- Arc Testnet RPC rejects `eth_getLogs` ranges of about 10,000 blocks or more ("requested range too large"). History link scans use 9,000-block steps.
+- A test deployment of `AgentPayWallet` exists on Arc Testnet at 0x34d17e752b164bb6f3f099ed83ab95c30378e941 (owner and agent are the shared platform wallet, no funds). It only proves deployment and reads work. The app deploys each user's own wallet from the browser.
+- Standing rule from the owner: after every finished change, commit, push to GitHub main and redeploy to Vercel without asking.

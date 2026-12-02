@@ -20,7 +20,8 @@ export interface WalletState {
   createdAtBlock: bigint;
 }
 
-export function useWalletState(wallet: Address) {
+/** `fast` polls quickly, for a wallet that was just deployed and may not be visible to every RPC node yet. */
+export function useWalletState(wallet: Address, fast = false) {
   const base = { address: wallet, abi: agentPayWalletAbi, chainId: arc.id } as const;
   const q = useReadContracts({
     allowFailure: true,
@@ -36,7 +37,7 @@ export function useWalletState(wallet: Address) {
       { ...base, functionName: 'createdAtBlock' },
       { address: USDC_ADDRESS, abi: erc20Abi, functionName: 'balanceOf', args: [wallet], chainId: arc.id },
     ],
-    query: { refetchInterval: 8_000 },
+    query: { refetchInterval: fast ? 2_000 : 8_000 },
   });
 
   const r = q.data;
@@ -123,22 +124,18 @@ export function useTxHashes(wallet: Address, fromBlock: bigint | undefined, coun
         }
       };
 
-      try {
-        await scan(fromBlock, head);
-      } catch {
-        // The node refused the full range. Walk back from the head in smaller steps.
-        const step = 50_000n;
-        let to: bigint = head;
-        for (let i = 0; i < 40 && to >= fromBlock; i++) {
-          const from: bigint = to - step + 1n > fromBlock ? to - step + 1n : fromBlock;
-          try {
-            await scan(from, to);
-          } catch {
-            break;
-          }
-          if (from === fromBlock) break;
-          to = from - 1n;
+      // Arc's public RPC rejects log ranges of about 10,000 blocks or more, so walk back from the head in small steps.
+      const STEP = 9_000n;
+      let to: bigint = head;
+      for (let i = 0; i < 60 && to >= fromBlock; i++) {
+        const from: bigint = to - STEP + 1n > fromBlock ? to - STEP + 1n : fromBlock;
+        try {
+          await scan(from, to);
+        } catch {
+          break;
         }
+        if (from === fromBlock) break;
+        to = from - 1n;
       }
       return map;
     },
@@ -192,7 +189,7 @@ export function parseTxError(e: unknown): string | null {
   }
   const m = e instanceof Error ? e.message : '';
   if (m.toLowerCase().includes('user rejected')) return null;
-  return 'Something went wrong. Please try again.';
+  return m ? `Something went wrong: ${m.slice(0, 160)}` : 'Something went wrong. Please try again.';
 }
 
 /** Runs one wallet transaction: switch network, sign, wait for the receipt. */

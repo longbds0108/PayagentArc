@@ -1,8 +1,9 @@
 import { ArrowLeft } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { isAddress, type Address } from 'viem';
-import { useAccount, useDeployContract } from 'wagmi';
-import { arc, fmtUsdc, parseUsdc, shortAddr, USDC_ADDRESS } from '@/app/chain';
+import { erc20Abi } from 'viem';
+import { useAccount, useDeployContract, useReadContract } from 'wagmi';
+import { arc, FAUCET_URL, fmtUsdc, parseUsdc, shortAddr, USDC_ADDRESS } from '@/app/chain';
 import { AppLink, Field, Panel, TxButton } from '@/app/parts';
 import { rememberWallet } from '@/app/storage';
 import { agentPayWalletAbi, agentPayWalletBytecode } from '@/contracts/agentPayWallet';
@@ -15,6 +16,18 @@ export function CreateWallet() {
   const [perTx, setPerTx] = useState('5');
   const [daily, setDaily] = useState('10');
   const [touched, setTouched] = useState(false);
+
+  // Deploying costs a network fee, paid in USDC on Arc (about 0.05 USDC). Show the one USDC balance, never two.
+  const FEE_HINT = 50_000n;
+  const balance = useReadContract({
+    address: USDC_ADDRESS,
+    abi: erc20Abi,
+    functionName: 'balanceOf',
+    args: owner ? [owner] : undefined,
+    chainId: arc.id,
+    query: { enabled: !!owner, refetchInterval: 10_000 },
+  });
+  const lowFunds = balance.data !== undefined && balance.data < FEE_HINT;
 
   const form = useMemo(() => {
     const errors: { agent?: string; perTx?: string; daily?: string } = {};
@@ -101,6 +114,20 @@ export function CreateWallet() {
           <p className="mt-5 border-t border-line pt-4 text-xs leading-relaxed text-fg-dim">
             You sign one transaction to deploy. The network fee is paid in USDC. Payments above your limits always wait for your approval.
           </p>
+          {owner ? (
+            <p className="mt-4 text-xs text-fg-muted">
+              Your balance: <span className="num text-fg">{balance.data !== undefined ? fmtUsdc(balance.data) : '…'} USDC</span>
+            </p>
+          ) : null}
+          {lowFunds ? (
+            <p role="alert" className="mt-3 rounded-xl border border-amber/30 bg-amber/[0.07] px-3.5 py-2.5 text-xs leading-relaxed text-amber">
+              You need about 0.05 USDC to pay the network fee. Get test USDC from the{' '}
+              <a href={FAUCET_URL} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
+                Circle faucet
+              </a>
+              , then try again.
+            </p>
+          ) : null}
           <TxButton
             className="mt-5"
             label="Deploy wallet"
@@ -120,6 +147,7 @@ export function CreateWallet() {
               const created = receipt?.contractAddress;
               if (created) {
                 rememberWallet(created);
+                sessionStorage.setItem('agentpay:new', created);
                 navigate(`/app/w/${created}`);
               }
             }}

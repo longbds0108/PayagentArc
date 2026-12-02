@@ -27,19 +27,23 @@ type TabId = (typeof TABS)[number]['id'];
 const ROLE_LABEL = { owner: 'You are the owner', agent: 'You are the agent', viewer: 'View only' } as const;
 
 export function WalletPage({ wallet, tab }: { wallet: Address; tab: string }) {
-  const { state, isLoading, notAWallet, refetch } = useWalletState(wallet);
+  const fresh = sessionStorage.getItem('agentpay:new') === wallet;
+  const { state, isLoading, notAWallet, refetch } = useWalletState(wallet, fresh);
   const role = useRole(state);
   const reqs = useRequests(wallet, state?.requestCount);
 
   useEffect(() => {
-    if (state) rememberWallet(wallet);
+    if (state) {
+      rememberWallet(wallet);
+      sessionStorage.removeItem('agentpay:new');
+    }
   }, [state, wallet]);
 
-  if (isLoading || (!state && !notAWallet)) {
+  if (isLoading || (!state && (!notAWallet || fresh))) {
     return (
       <div className="flex items-center gap-3 py-20 text-fg-muted" role="status">
         <CircleDashed aria-hidden className="size-5 animate-spin motion-reduce:animate-none" />
-        Loading wallet from {arc.name}…
+        {fresh ? 'Waiting for Arc to confirm your new wallet…' : `Loading wallet from ${arc.name}…`}
       </div>
     );
   }
